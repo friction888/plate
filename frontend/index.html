@@ -39,8 +39,19 @@
   .nav .pills button.on { background: var(--hot); color: #fff; }
   .nav .pills button span:last-child { margin-left: 0; }
   .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
-  .bottom { margin-top: auto; }
-  .bottom button { border: 1px solid var(--line); margin-top: 8px; }
+  aside > * { flex-shrink: 0; }
+  aside > .areas { flex-shrink: 1; min-height: 90px; overflow-y: auto; } /* a short window scrolls the areas, so the bottom row stays */
+  .bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0; }
+  .bottom button { width: auto; height: 38px; border: 1px solid var(--line); background: var(--chip); }
+  /* the theme switch: a knob slides behind the sun or the moon */
+  .bottom .mode { position: relative; width: 76px; padding: 3px; gap: 0; justify-content: space-between; border-radius: 999px; }
+  .bottom .mode::before { content: ''; position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--on); transition: transform .2s; }
+  [data-theme=dark] .bottom .mode::before { transform: translateX(38px); }
+  .bottom .mode i { position: relative; display: grid; place-items: center; width: 30px; height: 30px; color: var(--mid); }
+  [data-theme=light] .bottom .mode .sun, [data-theme=dark] .bottom .mode .moon { color: var(--onink); }
+  .bottom .gear { justify-content: center; padding: 0; width: 38px; border-radius: 50%; }
+  .bottom svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* main */
   main { padding: 22px 32px 60px 24px; min-width: 0; }
@@ -251,7 +262,7 @@
     border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; }
   dialog textarea { min-height: 80px; resize: vertical; }
   dialog textarea#f-links { min-height: 0; }
-  dialog form { max-height: calc(90vh - 44px); overflow: auto; }
+  dialog form { max-height: calc(90vh - 38px); overflow: auto; padding: 3px; margin: -3px; } /* room for the focus ring, which overflow would cut */
   .step { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
   .step label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); flex: 1; }
   .step input { width: auto; }
@@ -456,16 +467,22 @@ function side() {
     <div class="nav">
       <button data-view="board" class="${view === 'board' && !area && act === 'All' ? 'on' : ''}">Board<span>${open.length}</span></button>
     </div>
-    <div class="nav"><h4>Areas</h4>${Object.entries(onAreas()).map(([k, a]) =>
+    <div class="nav areas"><h4>Areas</h4>${Object.entries(onAreas()).map(([k, a]) =>
       `<button data-area="${k}" class="${area === k ? 'on' : ''}"><i class="sw" style="background:${a.c}"></i>${a.name}<span>${n(k)}</span></button>`).join('')}
       <button class="muted" data-goto="areas">+ area</button></div>
     <div class="nav"><h4>Actions</h4><div class="pills">${ACTIONS.map(a =>
       `<button data-act="${a}" class="${act === a ? 'on' : ''}">${a} <span>${open.filter(i => i.act === a).length}</span></button>`).join('')}</div></div>
     <div class="nav bottom">
-      <button data-theme-toggle>${document.documentElement.dataset.theme === 'light' ? '◑ Dark theme' : '◐ Light theme'}</button>
-      <button data-view="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
+      <button class="mode" data-theme-toggle title="Light or dark theme"><i class="sun">${ICON.sun}</i><i class="moon">${ICON.moon}</i></button>
+      <button class="gear${view === 'settings' ? ' on' : ''}" data-view="settings" title="Settings">${ICON.gear}</button>
     </div>`;
 }
+
+// Feather icons (MIT), drawn with the text colour
+const ICON = {
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' };
 
 function board() {
   const order = arr => SORTS[sort] ? [...arr].sort(SORTS[sort]) : arr;
@@ -780,7 +797,7 @@ function settings() {
         ${doneMode === 'days' ? `<input type="number" id="done-days" min="1" max="365" value="${doneDays}"> days` : ''}</div>
       <div class="row"><label></label><span class="muted">Done tasks that left stay in the file as history.</span></div></div></section>
     <section><h3>About<small>Plate ${esc(appVersion)}</small></h3><div>
-      <div class="row"><label>Licence</label><span class="muted">Free for personal use · PolyForm Noncommercial 1.0.0</span></div>
+      <div class="row"><label>Licence</label><span class="muted">GNU GPL version 3: free to use, share and change</span></div>
       <div class="row"><label></label><button class="addrow" data-url="${REPO}">GitHub</button>
         <button class="addrow" data-url="${REPO}/issues">Report a problem</button></div></div></section>
   </div></div>`;

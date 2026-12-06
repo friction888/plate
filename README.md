@@ -84,12 +84,12 @@ your app menu (`~/.local/bin/plate`, `plate.desktop`, an icon). Run it again to 
 ## Contributing
 
 Bug reports and ideas are welcome as [issues](https://github.com/friction888/plate/issues). For a pull request,
-open an issue first; by sending one you agree that your change can be released under this licence and under the
-author's commercial licences.
+open an issue first; by sending one you agree that your change can be released under the GPL and under other
+licences the author offers.
 
 ## Licence
 
-Free for personal and other noncommercial use under the
-[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0); see
-[LICENSE](LICENSE). Using Plate in or for a business needs a commercial licence: ask the author,
-Pierre Björklund.
+Copyright (C) 2026 Pierre Björklund. Plate is free software under the
+[GNU General Public License version 3](LICENSE): you may use, study, share and change it, and if you share a
+changed version, it must stay under the GPL with its source. Versions 1.0.0 and 1.0.1 were released under the
+PolyForm Noncommercial License 1.0.0.
