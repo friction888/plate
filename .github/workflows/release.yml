@@ -1,0 +1,39 @@
+# Builds Plate for Linux when a version tag (v1.0.0, …) is pushed, and attaches it to a GitHub release, so nobody
+# needs Go to try it. The download holds the program, install.sh, the icon, README and LICENSE.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Libraries Wails builds against (GTK 3, WebKitGTK 4.1)
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config build-essential
+      - name: Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: ~/go/bin/wails build -platform linux/amd64
+      - name: Package
+        run: |
+          mkdir plate
+          cp build/bin/plate install.sh icon.svg README.md LICENSE plate/
+          tar czf plate-linux-amd64.tar.gz plate
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: plate-linux-amd64.tar.gz
+          generate_release_notes: true

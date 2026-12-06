@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Plate</title>
+<style>
+  /* Dark: refero.design (measured 2026-12-05). Light: dribbble.com colours (measured 2026-12-05). */
+  :root[data-theme=dark] { --bg: #000000; --panel: #1a1c23; --line: #23242a; --ink: #ffffff; --mid: rgba(196,211,254,.62);
+    --soft: rgba(196,211,254,.38); --chip: #1a1c23; --on: #ffffff; --onink: #101216; --drop: #1a1c2366; }
+  :root[data-theme=light] { --bg: #ffffff; --panel: #faf9fb; --line: #e7e7e9; --ink: #0d0c22; --mid: #6e6d7a;
+    --soft: #9e9ea7; --chip: #ecebf0; --on: #0d0c22; --onink: #ffffff; --drop: #faf9fb; }
+  :root { --hot: linear-gradient(90deg, #ff7a1a, #ea4c89); }
+  /* tells the webview to draw its own controls (dropdowns, their option lists) light or dark */
+  :root[data-theme=dark] { color-scheme: dark; --link: #7aa7ff; } :root[data-theme=light] { color-scheme: light; --link: #2f6fdb; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; } /* quiet scrollbars in both themes */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+  body { background: var(--bg); color: var(--ink); font: 500 14px/1.4 'Geist', 'Satoshi', sans-serif;
+    display: grid; grid-template-columns: 272px 1fr; min-height: 100vh; transition: background .2s, color .2s; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  .mono { font-family: 'Geist Mono', 'DM Mono', monospace; }
+
+  /* sidebar */
+  /* the sidebar is a card like the zones: same panel, border and corners, floating with a margin */
+  aside { overflow-y: auto; padding: 20px 13px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 14px; height: calc(100vh - 28px);
+    margin: 14px 0 14px 14px; border: 1px solid var(--line); border-radius: 24px; }
+  .logo { display: flex; align-items: center; gap: 12px; font-weight: 500; font-size: 32px; letter-spacing: -.5px; padding: 2px 6px; }
+  .logo i { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 3px solid var(--ink); display: block; position: relative; }
+  .logo i::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--hot); }
+  .nav h4 { color: var(--soft); font-weight: 500; font-size: 13px; padding: 0 12px 6px; }
+  .nav button { display: flex; width: 100%; height: 40px; align-items: center; gap: 10px; padding: 0 12px; border-radius: 12px;
+    color: var(--mid); text-align: left; }
+  .nav button:hover { color: var(--ink); background: var(--chip); }
+  .nav button.on { background: var(--on); color: var(--onink); font-weight: 600; }
+  .nav button span:last-child { margin-left: auto; opacity: .6; }
+  .nav .pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px; } /* actions as pills, in rows */
+  .nav .pills button { width: auto; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 13px; gap: 6px; }
+  .nav .pills button.on { background: var(--hot); color: #fff; }
+  .nav .pills button span:last-child { margin-left: 0; }
+  .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .bottom { margin-top: auto; }
+  .bottom button { border: 1px solid var(--line); margin-top: 8px; }
+
+  /* main */
+  main { padding: 22px 32px 60px 24px; min-width: 0; }
+  .top { display: flex; align-items: center; gap: 12px; }
+  .stuck { position: sticky; top: 0; z-index: 6; margin: -22px -32px 0 -24px; padding: 18px 32px 4px 24px; background: var(--bg); }
+  .stuck .top { margin-bottom: 22px; }
+  .stuck .top .sort { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mid); }
+  .stuck .top .add { margin-left: 0; }
+  /* slim zones (while scrolled): same boxes, cards swapped for a bar per card */
+  .zone .dots { display: none; flex-wrap: wrap; gap: 3px; margin: 2px 4px 0; min-height: 9px; }
+  .zone .dots i { width: 16px; height: 9px; border-radius: 3px; }
+  .zone .dots em { font-style: normal; color: var(--soft); font-size: 11px; line-height: 9px; }
+  .stuck .zone { overflow: hidden; } /* its height is animated in updateSlim(); no CSS transitions here, so the end size can be measured */
+  body.slim .stuck .top { margin-bottom: 12px; }
+  body.slim .stuck summary { display: none; } /* the zone row slides up into its place (updateSlim) */
+  body.slim .stuck .zone { min-height: 0; padding: 9px 16px; border-radius: 16px; } /* same side padding: cards keep their columns while shrinking */
+  body.slim .stuck .zone h2 { font-size: 14px; margin: 0 4px 5px; }
+  body.slim:not(.anim) .stuck .zone .list { display: none; }
+  body.slim:not(.anim) .stuck .zone .dots { display: flex; }
+  body.anim .stuck .zone .dots { display: flex; } /* the bars take part in the move */
+  body.slim .stuck details.fold { margin-bottom: 12px; }
+  .top h1 { font-size: 32px; font-weight: 500; letter-spacing: -.5px; }
+  .stuck .top h1 { font-size: 17px; font-weight: 600; letter-spacing: 0; } /* the date, at the size the logo text had */
+  .stuck .top .sub { padding-top: 0; }
+  .top .sub { color: var(--mid); padding-top: 8px; }
+  .top .add, .start .go .add { margin-left: auto; background: var(--on); color: var(--onink); height: 40px; padding: 0 18px; border-radius: 12px; font-weight: 600; }
+  .chips { display: flex; gap: 6px; margin: 18px 0 22px; align-items: center; flex-wrap: wrap; }
+  .chips button { height: 32px; padding: 0 14px; border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 13px; }
+  .chips button.on { background: var(--hot); color: #fff; }
+  .chips .sort { margin-left: auto; background: none; color: var(--mid); }
+  .chips .sort { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .sort select { appearance: none; font: 600 13px 'Geist', 'Satoshi', sans-serif; color: var(--ink); height: 32px; border: 0; border-radius: 999px;
+    padding: 0 30px 0 14px; cursor: pointer; background: linear-gradient(45deg, transparent 50%, var(--mid) 50%) right 16px center / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--mid) 50%, transparent 50%) right 11px center / 5px 5px no-repeat, var(--chip); }
+  .sort option { background: var(--panel); color: var(--ink); }
+  h2.sec { font-size: 24px; font-weight: 500; margin: 6px 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2.sec i { width: 22px; height: 22px; border-radius: 6px; background: var(--hot); display: block; }
+  h2.sec span { color: var(--soft); font-size: 15px; }
+  h2.sec .addrow { font-size: 13px; font-weight: 500; margin-left: 4px; }
+
+  /* zones */
+  .zones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .zone { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 16px; min-height: 220px;
+    outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s; }
+  .zone.over { outline-color: #ea4c89; }
+  .zone h2 { font-size: 17px; font-weight: 600; display: flex; justify-content: space-between; margin: 2px 4px 12px; }
+  .zone h2 span { color: var(--soft); font-weight: 500; }
+  .zone .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--small-min), 1fr)); gap: 10px; min-height: 150px; align-content: start; }
+  .zone .empty { color: var(--soft); grid-column: 1 / -1; padding-top: 50px; text-align: center; }
+
+  /* cards: refero-style wrapper (24px) around an 8px image block */
+  .card { cursor: grab; user-select: none; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 12px; }
+  .card.small { background: var(--bg); border-radius: 16px; padding: 8px; }
+  .thumb { background: var(--c); aspect-ratio: 16 / 9; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column;
+    justify-content: space-between; color: #0b0b0b; }
+  .thumb { position: relative; overflow: hidden; }
+  .play { position: absolute; right: 10px; bottom: 10px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.28);
+    color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .play:hover { background: rgba(0,0,0,.45); }
+  .small .play { width: 26px; height: 26px; right: 6px; bottom: 6px; font-size: 10px; }
+  .seek { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; cursor: pointer; }
+  .seek:hover { background: linear-gradient(transparent 10px, rgba(255,255,255,.3) 10px); } /* shows the whole line on hover */
+  .prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: rgba(255,255,255,.85); }
+  .seek:hover .prog { height: 4px; }
+  .thumb.pic { background: linear-gradient(rgba(0,0,0,.08), rgba(0,0,0,.55)), var(--pic) center / cover !important;
+    color: #fff !important; box-shadow: inset 6px 0 0 var(--c) !important; } /* darkened at the bottom so the title reads; the stripe keeps the area */
+  .thumb .logo { position: absolute; right: 14px; top: 32px; max-width: 34%; max-height: 40%; object-fit: contain; pointer-events: none; }
+  .small .thumb .logo { display: none; } /* too small in a zone card: just the colour */
+  .thumb .act { font: 500 11px 'Geist Mono', monospace; text-transform: uppercase; letter-spacing: .5px; }
+  .thumb .big { margin-top: auto; /* stays at the bottom even when the area/action line is hidden */
+    font: 600 28px/1.05 'Geist', sans-serif; letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .thumb .big.long { font-size: 21px; letter-spacing: -.4px; }
+  .thumb:has(.play) .big { padding-right: 40px; }
+  .meta { padding: 10px 2px 0; display: flex; flex-direction: column; gap: 3px; }
+  .meta .t { font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta .src { color: var(--soft); font-size: 12px; }
+  .meta .open { cursor: pointer; } .meta .open:hover { color: var(--mid); text-decoration: underline; } /* quiet on purpose */
+  .small .thumb { aspect-ratio: auto; min-height: 54px; gap: 4px; }
+  .small .thumb .big, .small .thumb .big.long { font-size: 14px; letter-spacing: 0; -webkit-line-clamp: 2; }
+  .small .meta:not(:has(.t)) { display: none; }
+  .small .meta { padding-top: 7px; font-size: 13px; }
+  .small .meta .src { display: none; }
+
+  /* Settings → Look */
+  body { --card-min: 250px; --small-min: 150px; }
+  body[data-size=s] { --card-min: 195px; --small-min: 125px; }
+  body[data-size=l] { --card-min: 330px; --small-min: 190px; }
+  body[data-colour=stripe] .thumb, body[data-colour=dot] .thumb { background: var(--chip); color: var(--ink) !important; }
+  body[data-colour=stripe] .thumb { box-shadow: inset 7px 0 0 var(--c); padding-left: 20px; }
+  body[data-colour=dot] .thumb .act::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--c); margin-right: 7px; vertical-align: -1px; }
+  body[data-colour=stripe] .tick, body[data-colour=dot] .tick { color: var(--ink) !important; }
+  body[data-show=label] .meta .src, body[data-show=source] .thumb .act { display: none; }
+  .due { font-weight: 600; color: var(--mid); } .due.late { color: #ea4c89; }
+
+  /* a little gradient everywhere: soft glows on the page, panels that fade a shade darker,
+     colour blocks lit from the top-left. Kept faint so the flat look stays. */
+  :root[data-theme=dark] { --panel2: #0c0d12; --glow: rgba(234,76,137,.14); --glow2: rgba(124,92,255,.13); }
+  :root[data-theme=light] { --panel2: #efebf5; --glow: rgba(234,76,137,.10); --glow2: rgba(255,122,26,.09); }
+  body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(900px 520px at 100% 0, var(--glow), transparent 70%), radial-gradient(760px 520px at 0 100%, var(--glow2), transparent 70%); }
+  .zone, .card, dialog, aside { background: linear-gradient(165deg, var(--panel), var(--panel2)); }
+  .card.small { background: linear-gradient(165deg, var(--bg), var(--panel)); }
+  .thumb { background: linear-gradient(140deg, color-mix(in oklab, var(--c), #fff 24%), var(--c) 50%, color-mix(in oklab, var(--c), #000 16%)); }
+  .nav button.on, .top .add { background: linear-gradient(160deg, var(--on), color-mix(in oklab, var(--on), var(--mid) 30%)); }
+  .chips button, .seg { background: linear-gradient(160deg, var(--chip), color-mix(in oklab, var(--chip), var(--bg) 45%)); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: 16px; min-height: 200px; border-radius: 24px; }
+  .grid.over { background: var(--drop); }
+  /* dragging: the card stays in the layout as a faded placeholder; a copy (ghost) follows the pointer */
+  .card { touch-action: none; }
+  .card.ph { opacity: .3; }
+  .card.ghost { position: fixed; left: 0; top: 0; z-index: 10; margin: 0; will-change: transform; pointer-events: none; box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+  body.grabbing, body.grabbing * { cursor: grabbing !important; }
+  .list:has(.card) .empty, .grid:has(.card) .hint { display: none; }
+
+  /* settings */
+  .settings-page { max-width: 820px; margin: 0 auto; } /* centred: reads better when the window is big */
+  .settings section { padding: 22px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 210px 1fr; gap: 16px; }
+  .settings h3 { font-size: 15px; font-weight: 600; }
+  .settings h3 small { display: block; color: var(--mid); font-weight: 500; font-size: 13px; margin-top: 4px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+  .row label { width: 150px; color: var(--mid); }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 12px; padding: 3px; }
+  .seg button { padding: 6px 13px; border-radius: 9px; color: var(--mid); }
+  .seg button.on { background: var(--on); color: var(--onink); }
+  .src-row { display: grid; grid-template-columns: 34px 170px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; }
+  .tog { width: 30px; height: 18px; border-radius: 999px; background: #ea4c89; position: relative; }
+  .tog::after { content: ''; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .tog.off { background: var(--chip); } .tog.off::after { right: auto; left: 2px; background: var(--soft); }
+  .muted { color: var(--soft); }
+  .row.edit { gap: 8px; }
+  body.starting { grid-template-columns: 1fr; } body.starting aside { display: none; }
+  .start { max-width: 860px; margin: 30px auto 60px; }
+  .start .logo { padding: 0; margin-bottom: 14px; }
+  .start p { color: var(--mid); line-height: 1.55; max-width: 720px; margin: 6px 0 14px; }
+  .start h3 { font-size: 18px; font-weight: 600; margin: 34px 0 4px; }
+  .start .pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .start .choice { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 11px 12px; border-radius: 14px;
+    border: 1px solid var(--line); background: linear-gradient(165deg, var(--panel), var(--panel2)); opacity: .55; }
+  .start .choice.on { opacity: 1; }
+  .start .choice b { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; }
+  .start .choice small { display: block; color: var(--mid); font-size: 12px; line-height: 1.35; margin-top: 3px; }
+  .start .choice.row { display: grid; grid-template-columns: 22px 210px 1fr; align-items: center; width: 100%; margin-bottom: 6px; }
+  .start .choice.row small { margin: 0; }
+  .start small.found { color: #1fa38a; }
+  .start .bx { width: 18px; height: 18px; flex: none; border-radius: 6px; border: 1.5px solid var(--mid); display: grid; place-items: center; font-size: 12px; margin-top: 1px; }
+  .start .on .bx { background: var(--on); color: var(--onink); border-color: var(--on); }
+  .start .go { display: flex; align-items: center; gap: 14px; margin-top: 26px; } .start .go .add { margin-left: auto; }
+  .src { padding: 4px 0 8px; } .src + .src { border-top: 1px dashed var(--line); }
+  .src.off > .row > label, .row.edit.off .name, .row.edit.off input[type=color] { opacity: .45; } /* not in use yet: greyed */
+  .row.edit.off .muted { font-size: 12px; }
+  .row.conf { padding: 3px 0 3px 18px; } .row.conf label { width: 190px; font-size: 13px; }
+  .row.conf input:not([type=checkbox]), .row.conf textarea { flex: 1; font: 13px 'Geist Mono', monospace; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; }
+  .row .name { width: 170px; }
+  .row input.name, .row input.days, .row select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 9px; padding: 5px 9px; }
+  .row input.days { width: 58px; }
+  .row input[type=color] { width: 30px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .ctl { margin-left: auto; display: flex; gap: 4px; }
+  .ctl button, .addrow { padding: 5px 11px; border-radius: 9px; background: var(--chip); color: var(--mid); }
+  .ctl button:hover:not(:disabled), .addrow:hover { color: var(--ink); }
+  .ctl button:disabled { opacity: .35; cursor: default; }
+  .ctl button.armed { background: #ea4c89; color: #fff; }
+  .addrow.busy { color: var(--ink); } .addrow.done { color: #1fa38a; }
+  .spin { display: inline-block; font-style: normal; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #done-days { width: 64px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; }
+  @media (max-width: 900px) {
+    body { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; gap: 10px; margin: 14px 14px 0; }
+    .nav { display: flex; flex-wrap: wrap; gap: 4px; }
+    .nav h4 { width: 100%; padding-top: 4px; }
+    .nav button { width: auto; height: 34px; }
+    .bottom { margin-top: 0; }
+    .bottom button { margin-top: 0; }
+    main { padding: 16px; }
+    .zones { grid-template-columns: 1fr; }
+  }
+  .pill { background: var(--chip); padding: 4px 11px; border-radius: 999px; color: var(--ink); font-size: 12px; }
+
+  /* tick, done list, empty board */
+  .card { position: relative; }
+  .tick { position: absolute; top: 18px; right: 18px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor;
+    display: grid; place-items: center; font-size: 13px; font-weight: 700; opacity: .75; }
+  .small .tick { top: 13px; right: 13px; width: 20px; height: 20px; }
+  .tick:hover { opacity: 1; }
+  .card.done { opacity: .45; }
+  .card.done .t { text-decoration: line-through; }
+  details[data-fold=snoozed] .card { opacity: .55; }
+  details.fold { margin-bottom: 30px; }
+  details.fold summary { cursor: pointer; list-style: none; }
+  details.fold summary::-webkit-details-marker { display: none; }
+  details.fold summary h2::after { content: '▾'; color: var(--soft); font-size: 15px; transition: transform .2s; }
+  details.fold:not([open]) summary h2::after { transform: rotate(-90deg); }
+  details.fold[data-fold=done] .grid { min-height: 0; }
+  .grid .hint { grid-column: 1 / -1; color: var(--soft); padding: 60px 0; text-align: center; }
+
+  /* task dialog */
+  dialog { margin: auto; width: min(540px, 92vw); background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 24px; padding: 22px; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { font-size: 20px; font-weight: 600; margin-bottom: 14px; }
+  dialog label { display: block; color: var(--mid); font-size: 13px; margin: 12px 0 5px; }
+  dialog input, dialog select, dialog textarea { width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; }
+  dialog textarea { min-height: 80px; resize: vertical; }
+  dialog textarea#f-links { min-height: 0; }
+  dialog form { max-height: calc(90vh - 44px); overflow: auto; }
+  .step { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .step label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); flex: 1; }
+  .step input { width: auto; }
+  .step input:checked + span { text-decoration: line-through; color: var(--mid); }
+  .step button { color: var(--soft); font-size: 16px; } .step button:hover { color: var(--ink); }
+  #f-linklist .link { display: inline-block; margin-right: 12px; }
+  dialog .link { display: block; margin-top: 6px; padding: 0; background: none; color: var(--link); font-size: 13px; }
+  dialog .link:hover { text-decoration: underline; } dialog .link[hidden] { display: none; }
+  /* appearance: none stops GTK drawing the select itself (it ignored our text colour); the arrow is redrawn here */
+  dialog select { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--mid) 50%),
+    linear-gradient(135deg, var(--mid) 50%, transparent 50%); background-position: right 16px center, right 11px center;
+    background-size: 5px 5px; background-repeat: no-repeat; }
+  dialog option { background: var(--panel); color: var(--ink); }
+  dialog .pair { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  dialog .btns { display: flex; gap: 8px; margin-top: 20px; }
+  dialog .btns button { height: 40px; padding: 0 18px; border-radius: 12px; background: var(--chip); }
+  dialog .btns .save { background: var(--on); color: var(--onink); font-weight: 600; margin-left: auto; }
+  dialog .btns .del.armed { background: #ea4c89; color: #fff; }
+  #err { position: fixed; inset: auto 14px 14px auto; margin: 0; border: 0; background: #ea4c89; color: #fff; padding: 8px 14px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<aside id="side"></aside>
+<main id="main"></main>
+<div id="err" popover="manual"></div>
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dlg-h">New task</h2>
+  <label for="f-t">Title</label><input id="f-t" required autocomplete="off">
+  <div class="pair">
+    <div><label for="f-a">Area</label><select id="f-a"></select></div>
+    <div><label for="f-act">Action</label><select id="f-act"></select></div>
+    <div><label for="f-z">Zone</label><select id="f-z"></select></div>
+  </div>
+  <div class="pair">
+    <div><label for="f-due">Due</label><input id="f-due" type="date"></div>
+    <div><label for="f-until">Hidden until</label><input id="f-until" type="date"></div>
+    <div><label for="f-est">Time</label><select id="f-est"><option value="">–</option><option>5 min</option><option>30 min</option><option>2 h</option></select></div>
+  </div>
+  <div class="pair">
+    <div><label for="f-rep">Repeat</label><select id="f-rep"><option value="">Never</option><option value="day">Daily</option>
+      <option value="week">Weekly</option><option value="month">Monthly</option><option value="days">Every … days</option></select></div>
+    <div><label for="f-repn">Every … days</label><input id="f-repn" type="number" min="1" max="365" value="3"></div>
+    <div><label for="f-pic">Picture</label><select id="f-pic"></select></div>
+  </div>
+  <label for="f-n">Notes</label><textarea id="f-n"></textarea>
+  <button type="button" class="link" id="f-open">Open</button>
+  <label for="f-step">Steps</label><div id="f-steps"></div><input id="f-step" placeholder="Add a step, press Enter" autocomplete="off">
+  <label for="f-links">Links <span class="muted">(one per line: a web address, file or folder)</span></label><textarea id="f-links" rows="2"></textarea>
+  <div id="f-linklist"></div>
+  <div class="btns"><button type="button" class="del" id="f-del">Delete</button>
+    <button type="button" id="f-cancel">Cancel</button><button class="save">Save</button></div>
+</form></dialog>
+
+<script>
+// Areas to choose from (start screen, Settings). Each entry: id, name, colour, what it's for, ticked from the start.
+const AREA_CATALOG = [
+  ['home', 'Home', '#3fa34d', 'The house: repairs, cleaning, things to buy for it', 1],
+  ['health', 'Health', '#e5487d', 'Doctor, training, medicine, sleep', 1],
+  ['money', 'Money', '#e8a317', 'Bills, taxes, subscriptions, insurance', 1],
+  ['family', 'Family', '#c77dff', 'Kids, partner, parents: school, birthdays, plans', 1],
+  ['errands', 'Errands', '#d4a373', 'Shopping, returns, post, booking things', 1],
+  ['work', 'Work', '#3aa6d8', 'Your job: meetings, deadlines, replies', 1],
+  ['code', 'Code', '#1fa38a', 'Software projects (your project to-dos land here)', 0],
+  ['music', 'Music', '#ff5aa0', 'Writing, recording, mixing, releasing (mixdowns land here)', 0],
+  ['photo', 'Photo', '#f2a93b', 'Shooting, editing, exporting (unedited shoots land here)', 0],
+  ['web', 'Web', '#7c5cff', 'Websites and being online (sites that are down land here)', 0],
+  ['server', 'Server', '#2ec4b6', 'Home server and smart home: updates, backups, devices', 0],
+  ['learning', 'Learning', '#8e9aaf', 'Courses, reading, practising a skill', 0],
+  ['friends', 'Friends', '#ff8fab', 'People to call, meet or help', 0],
+  ['fun', 'Fun', '#f97316', 'Trips, films, games, things to look forward to', 0],
+  ['own', 'Own', '#f2643d', 'Anything that fits nowhere else', 1],
+].map(([id, name, c, about, ticked]) => ({ id, name, c, about, ticked }));
+// Your areas: { id, name, on, color? }. Areas that are off stay listed (greyed) in Settings.
+let areaList = AREA_CATALOG.map(a => ({ id: a.id, name: a.name, on: !!a.ticked }));
+const isOn = a => a.on !== false; // areas saved before on/off existed are on
+const onAreas = () => Object.fromEntries(areaList.filter(isOn).map(a => [a.id, AREAS[a.id]]));
+const EXTRA_COLOURS = ['#3aa6d8', '#c77dff', '#d4a373', '#8e9aaf', '#ff8fab', '#2ec4b6']; // for areas you add
+const AREAS = {}; // id → { name, c }, in your order; rebuilt by applyPal()
+const A = id => AREAS[id] ?? Object.values(onAreas())[0] ?? Object.values(AREAS)[0]; // a task whose area was removed shows as the first one
+// Area palettes to compare. Hue families stay the same (Music pink, Code teal, Photo yellow,
+// Web purple, Home green, Own red-orange); only how professional they feel changes.
+const PALETTES = {
+  Studio:  { music: '#e5487d', code: '#1fa38a', photo: '#e8a317', web: '#7c5cff', home: '#3fa34d', own: '#f2643d' },
+  Earthen: { music: '#c4788a', code: '#4f8a7b', photo: '#d2a24c', web: '#7a6299', home: '#6f8f4e', own: '#c1603f' },
+  Jewel:   { music: '#a8325a', code: '#14756f', photo: '#c58b12', web: '#4e45b5', home: '#2e6b47', own: '#b8462c' },
+  Neon:    { music: '#ff2bd6', code: '#00f5d4', photo: '#ffe600', web: '#a259ff', home: '#39ff14', own: '#ff3b30' },
+};
+let pal = 'Studio';
+// Settings, saved with the tasks
+let theme = 'dark';                   // 'light', 'dark' or 'system' (follows the desktop)
+let doneMode = 'days', doneDays = 7;   // done tasks leave the board: 'now', after doneDays ('days'), or 'never'
+let autostart = true, notify = true; // desktop extras, each with a switch in Settings
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+const applyTheme = () => { document.documentElement.dataset.theme = theme === 'system' ? (darkMq.matches ? 'dark' : 'light') : theme; };
+darkMq.addEventListener('change', () => { if (theme === 'system') { applyTheme(); render(); } });
+const ink = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? '#111111' : '#ffffff'; };
+const applyPal = () => {
+  for (const k in AREAS) delete AREAS[k];
+  areaList.forEach((a, n) => { AREAS[a.id] = { name: a.name, c: a.color || PALETTES[pal][a.id] || AREA_CATALOG.find(c => c.id === a.id)?.c || EXTRA_COLOURS[n % EXTRA_COLOURS.length] }; });
+};
+applyPal();
+let ZONES = [{ id: 'today', name: 'Today', days: null }, { id: 'week', name: 'This week', days: 7 }]; // days: the zone's rule
+let inboxName = 'Inbox';
+let look = { size: 'm', colour: 'card', show: 'both', autopic: 'on' };   // card size, how the area colour shows, what cards show
+// Automatic sources. A task's source is known from the start of its key; project to-dos have no prefix.
+// fields: what each source needs (Settings → Sources), as [setting, label, placeholder, kind]
+const SOURCES = [
+  { k: 'todos', name: 'Your to-dos in projects', area: 'code', fields: [['repos', 'Projects folder', '~/dev'], ['heading', 'Heading in TODO.md', 'Me']] },
+  { k: 'listen', name: 'Unheard mixdowns', area: 'music', prefix: 'listen:',
+    fields: [['music', 'Music folder or drive', 'Music'], ['mixdownFolder', 'Mixdowns folder', 'Mixdowns'], ['skipFolder', 'Leave out folder', 'Old']] },
+  { k: 'sites', name: 'Websites down', area: 'web', prefix: 'site:', call: 'Sites', fields: [['sites', 'Websites, one per line', 'example.com', 'area']] },
+  { k: 'photos', name: 'Unedited photos', area: 'photo', prefix: 'photo:', call: 'Photos',
+    fields: [['photos', 'Photo folder or drive', 'Pictures'], ['editedWords', 'Edited folders end with', 'Edited']] },
+  { k: 'wiki', name: 'Yesterday in a notes folder', area: 'own', prefix: 'wiki:', call: 'WikiDigest', fields: [['wiki', 'Folder (a git repo)', '~/notes']] },
+  { k: 'server', name: 'Home server', area: 'server', prefix: 'server:', call: 'Server',
+    fields: [['serverHost', 'SSH login (key, no password)', 'me@server'], ['diskNames', 'Disk names', 'sdc1=Data, sdd1=Backup']] },
+  { k: 'ha', name: 'Home Assistant', area: 'server', prefix: 'ha:', call: 'HomeAssistant',
+    fields: [['haUrl', 'Address', 'http://homeassistant.local:8123'], ['haToken', 'Token (Profile → Security)', '', 'password'], ['haFromClaude', "Use Claude Code's connection", '', 'check']] },
+];
+// What each source looks for. New users start empty (the heading gets their first name from Go).
+let srcConf = { repos: '', heading: '', music: '', mixdownFolder: '', skipFolder: '', photos: '', editedWords: 'Edited', sites: '',
+  wiki: '', serverHost: '', diskNames: '', haUrl: '', haToken: '', haFromClaude: false };
+const DATA_VERSION = 3; // 3: sources 'pierre' and 'boxer' renamed 'todos' and 'server'
+let sources = Object.fromEntries(SOURCES.map(s => [s.k, { on: true, area: s.area }]));
+let checkMode = 'hour'; // check sources: 'open' (on open and focus), 'hour' (that, and every hour), 'hand' (Check now only)
+const applyLook = () => Object.assign(document.body.dataset, look);
+// A task's zone: where you put it, else the first zone whose rule ("due within N days") it meets, else the Inbox.
+const daysLeft = i => i.due ? Math.round((new Date(i.due) - new Date(new Date().toDateString())) / 864e5) : null;
+const zoneOf = i => i.zone && ZONES.some(z => z.id === i.zone) ? i.zone
+  : (daysLeft(i) !== null && ZONES.find(z => z.days !== null && daysLeft(i) <= z.days)?.id) || null;
+// The project a to-do comes from (its key starts with it), shown on the card: CODE / GRO / DECIDE
+const project = i => i.project ?? (sourceOf(i) === 'todos' ? i.key.split(':')[0] : '');
+const sourceOf = i => i.key ? (SOURCES.find(s => s.prefix && i.key.startsWith(s.prefix))?.k ?? 'todos') : null;
+const ACTIONS = ['Listen', 'Decide', 'Try', 'Do', 'Read'];
+// A task: { id, t: title, a: area, act: action, zone: zone id or null (= Inbox), src: '' for your own, notes, done, doneAt }
+let items = [], nextId = 1;
+
+// Inside Plate, Go saves to ~/.local/share/plate/plate.json. In a plain browser (previewing), localStorage stands in.
+// Wails may hook up window.go a moment after the page starts, so wait for it (up to 1.5 s) before choosing.
+let api, store;
+async function pickStore() {
+  for (let n = 0; n < 30 && !window.go?.main?.App; n++) await new Promise(r => setTimeout(r, 50));
+  api = window.go?.main?.App;
+  store = api ? { load: () => api.Load(), save: s => api.Save(s) }
+    : { load: async () => localStorage.plate || '', save: async s => { localStorage.plate = s; } };
+}
+let loaded = false; // never save before a good load, or a failed load would overwrite your tasks with nothing
+// errors show in the top layer (a popover), so they're seen even over the task box
+const showErr = m => { const e = document.getElementById('err'); e.textContent = m; m ? e.showPopover?.() : e.hidePopover?.(); };
+const dataJSON = () => JSON.stringify({ tasks: items, nextId, theme, pal, doneMode, doneDays, autostart, notify,
+  areas: areaList, zones: ZONES, inboxName, look, sources, checkMode, folds, srcConf, version: DATA_VERSION });
+const save = () => loaded && view !== 'start' && store.save(dataJSON()) // nothing is saved until the start screen is done
+  .then(() => showErr(''), e => showErr('Could not save: ' + e));
+
+let view = 'board', act = 'All', area = null, sort = 'My order';
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+// today as YYYY-MM-DD in local time (toISOString alone would be UTC)
+const isoDay = (d = new Date()) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const snoozed = i => !i.done && i.until && i.until > isoDay();
+const shown = i => !i.done && !snoozed(i) && sources[sourceOf(i)]?.on !== false && (act === 'All' || i.act === act) && (!area || i.a === area);
+const MINUTES = { '5 min': 5, '30 min': 30, '2 h': 120 };
+const SORTS = {
+  'My order': null,
+  Area: (x, y) => Object.keys(AREAS).indexOf(x.a) - Object.keys(AREAS).indexOf(y.a),
+  Action: (x, y) => x.act.localeCompare(y.act),
+  Newest: (x, y) => y.id - x.id,
+  Quickest: (x, y) => (MINUTES[x.est] ?? 999) - (MINUTES[y.est] ?? 999),
+};
+
+// A card's picture: the one you picked, else the automatic one (when Settings has them on), never with "No picture".
+const picOf = i => i.pic === 'none' ? '' : i.pic || (look.autopic !== 'off' && i.autoPic) || '';
+const picClass = i => !picOf(i) ? '' : picOf(i).startsWith('icon-') ? ' icon' : ' pic';
+const card = (i, small) => `<div class="card${i.done ? ' done' : ''}${small ? ' small' : ''}" data-id="${i.id}">
+  <div class="thumb${picClass(i)}" style="--c:${A(i.a).c};color:${ink(A(i.a).c)}${picOf(i) ? `;--pic:url('${audioBase}/picture/${encodeURIComponent(picOf(i))}')` : ''}"><span class="act">${[A(i.a).name, project(i), i.act].filter(Boolean).map(esc).join(' / ')}</span>
+    ${picClass(i) === ' icon' ? `<img class="logo" src="${audioBase}/picture/${encodeURIComponent(picOf(i))}" alt="">` : ''}<span class="big${i.t.length > 28 ? ' long' : ''}" title="${esc(i.t)}">${esc(i.t)}</span>${i.audio ? `<button class="play" data-play="${i.id}" title="Play">${playIcon(i.id)}</button><i class="seek" data-seek="${i.id}" title="Click to jump"><i class="prog"></i></i>` : ''}</div>
+  <button class="tick" data-tick="${i.id}" title="${i.done ? 'Not done' : 'Done'}" style="color:${ink(A(i.a).c)}">${i.done ? '✓' : ''}</button>
+  <div class="meta">${i.notes ? `<div class="t" title="${esc(i.notes)}">${esc(i.notes)}</div>` : ''}<div class="src mono">${i.src ? (i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">↻ ${esc(i.src)} ↗</span>` : '↻ ' + esc(i.src))
+    : i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">${esc(shortLink(i.open))} ↗</span>` : 'yours'}${dueBadge(i)}${extraBadges(i)}</div></div></div>`;
+// small facts after the source: time it takes, steps done, how it repeats
+function nextTime(i) { // the next day a repeating task comes back, counted from today
+  const d = new Date();
+  if (i.repeat === 'day') d.setDate(d.getDate() + 1);
+  else if (i.repeat === 'week') d.setDate(d.getDate() + 7);
+  else if (i.repeat === 'month') d.setMonth(d.getMonth() + 1);
+  else d.setDate(d.getDate() + (i.repeatDays || 3));
+  return isoDay(d);
+}
+const REPEAT_NAMES = { day: 'daily', week: 'weekly', month: 'monthly' };
+const extraBadges = i => [i.est, i.steps?.length ? `${i.steps.filter(s => s.done).length}/${i.steps.length} steps` : '',
+  i.repeat ? (REPEAT_NAMES[i.repeat] ?? `every ${i.repeatDays} days`) : ''].filter(Boolean).map(b => ' · ' + esc(b)).join('');
+const dueBadge = i => { if (snoozed(i)) return ` · back ${new Date(i.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+  const d = daysLeft(i); if (d === null) return '';
+  const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : new Date(i.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return ` · <b class="due${d < 0 ? ' late' : ''}">due ${when}</b>`; };
+
+function side() {
+  const open = items.filter(i => !i.done && sources[sourceOf(i)]?.on !== false); // hidden sources don't count
+  const n = a => open.filter(i => i.a === a).length;
+  document.getElementById('side').innerHTML = `
+    <div class="logo"><i></i>Plate</div>
+    <div class="nav">
+      <button data-view="board" class="${view === 'board' && !area && act === 'All' ? 'on' : ''}">Board<span>${open.length}</span></button>
+    </div>
+    <div class="nav"><h4>Areas</h4>${Object.entries(onAreas()).map(([k, a]) =>
+      `<button data-area="${k}" class="${area === k ? 'on' : ''}"><i class="sw" style="background:${a.c}"></i>${a.name}<span>${n(k)}</span></button>`).join('')}
+      <button class="muted" data-goto="areas">+ area</button></div>
+    <div class="nav"><h4>Actions</h4><div class="pills">${ACTIONS.map(a =>
+      `<button data-act="${a}" class="${act === a ? 'on' : ''}">${a} <span>${open.filter(i => i.act === a).length}</span></button>`).join('')}</div></div>
+    <div class="nav bottom">
+      <button data-theme-toggle>${document.documentElement.dataset.theme === 'light' ? '◑ Dark theme' : '◐ Light theme'}</button>
+      <button data-view="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
+    </div>`;
+}
+
+function board() {
+  const order = arr => SORTS[sort] ? [...arr].sort(SORTS[sort]) : arr;
+  const zone = z => { const its = items.filter(i => zoneOf(i) === z.id && shown(i));
+    return `<div class="zone" data-zone="${z.id}"><h2>${esc(z.name)}<span>${its.length}</span></h2>
+      <div class="list">${its.map(i => card(i, true)).join('') || '<div class="empty">Drag tasks here</div>'}</div>
+      <div class="dots">${its.map(i => `<i data-dot="${i.id}" style="background:${A(i.a).c}" title="${esc(i.t)}"></i>`).join('') || '<em>drop here</em>'}</div></div>`; };
+  const rest = order(items.filter(i => !zoneOf(i) && shown(i)));
+  const done = items.filter(i => i.done && (doneMode === 'never' || doneMode === 'days' && Date.now() - i.doneAt < doneDays * 864e5))
+    .sort((x, y) => y.doneAt - x.doneAt); // the rest stay in the file as history
+  const sleeping = items.filter(snoozed).sort((x, y) => x.until.localeCompare(y.until)); // hidden until a date; shown here, faded
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hint = items.length ? '' : '<div class="hint">Nothing waits on you yet. Press + New task.</div>';
+  const filter = [area && A(area).name, act !== 'All' && act].filter(Boolean).join(' · ');
+  return `<div class="stuck"><div class="top"><h1>${today}</h1><span class="sub">${rest.length} waiting${filter ? ' · ' + esc(filter) : ''}</span>
+      <label class="sort">Sort <select id="sort">${Object.keys(SORTS).map(s => `<option ${s === sort ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      <button class="add" data-new>+ New task</button></div>
+    ${fold('zones', `Zones<button class="addrow" data-goto="zones">+ zone</button>`, `<div class="zones">${ZONES.map(zone).join('')}</div>`)}</div>
+    ${fold('inbox', `${esc(inboxName)} <span>${rest.length}</span>`, `<div class="grid" data-zone="">${rest.map(i => card(i)).join('') || hint}</div>`)}
+    ${sleeping.length ? fold('snoozed', `Hidden for now <span>${sleeping.length}</span>`, `<div class="grid">${sleeping.map(i => card(i)).join('')}</div>`) : ''}
+    ${done.length ? fold('done', `Done <span>${done.length}</span>`, `<div class="grid">${done.map(i => card(i)).join('')}</div>`) : ''}`;
+}
+// Zones, Inbox and Done fold open and shut by clicking their heading; all open by default, remembered between visits.
+let folds = { zones: true, inbox: true, snoozed: true, done: true };
+const fold = (k, heading, body) => `<details class="fold" data-fold="${k}"${folds[k] ? ' open' : ''}><summary><h2 class="sec"><i></i>${heading}</h2></summary>${body}</details>`;
+document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) { folds[k] = e.target.open; save(); } }, true);
+
+// While scrolling: the header and the zones stay on top (CSS sticky). Scrolled down, the zones shrink to slim boxes
+// (name, count, a coloured bar per card) so a card can be dragged from the Inbox to a zone; back at the top they grow
+// back. Wide gap (grow only at the very top) so the page shrinking under the scroll can't flip it back and forth.
+function updateSlim() {
+  const head = document.querySelector('.stuck');
+  let on = document.body.classList.contains('slim');
+  if (view !== 'board' || !head) on = false;
+  else if (!on && scrollY > 30 && document.documentElement.scrollHeight - innerHeight > 500) on = true; // room to scroll after shrinking
+  else if (on && scrollY < 4) on = false;
+  if (on === document.body.classList.contains('slim')) return;
+  clearTimeout(slimTimer); endSlim();
+  const zs = [...head.querySelectorAll('.zone')], below = [...document.getElementById('main').children].filter(el => el !== head);
+  const rects = sel => new Map([...head.querySelectorAll(sel)].map(el => [el.dataset.id ?? el.dataset.dot, el.getBoundingClientRect()]));
+  const row = head.querySelector('.zones'), rowTop = () => row ? row.getBoundingClientRect().top : 0;
+  const h1 = head.offsetHeight, zBefore = zs.map(z => z.offsetHeight), top1 = rowTop();
+  const from = on ? rects('.zone .card') : rects('.zone .dots i'); // shrinking: cards start where they are; growing: out of their bars
+  document.body.classList.toggle('slim', on);
+  const h2 = head.offsetHeight, zAfter = zs.map(z => z.offsetHeight), dy = top1 - rowTop(); // how far the zone row moved
+  const to = on ? rects('.zone .dots i') : null;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  // Only transforms move (smooth on the GPU). The header gets its final height at once, so the rest of the page
+  // doesn't re-lay out on every frame; the page slides into place instead.
+  document.body.classList.add('anim'); // cards stay in the boxes while they move; the bars wait
+  head.style.height = h2 + 'px'; head.style.contain = 'layout style';
+  // Down: ease-out (settles softly). Up: ease-in-out and a bit longer, so it doesn't feel rushed. Hold the last frame until endSlim().
+  const ease = on ? { duration: SLIM_MS, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' }
+                  : { duration: SLIM_MS + 60, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'both' };
+  zs.forEach((z, n) => slimAnims.push(z.animate([{ height: zBefore[n] + 'px' }, { height: zAfter[n] + 'px' }], ease)));
+  below.forEach(el => slimAnims.push(el.animate([{ transform: `translateY(${h1 - h2}px)` }, { transform: 'none' }], ease)));
+  // Each card turns into its bar: the bar starts as big as the card and shrinks into place while the card fades
+  // over it (growing: the bar grows to the card's size and the card fades in on top).
+  const at = (base, q) => `translate(${q.left - base.left}px,${q.top - base.top}px) scale(${q.width / base.width},${q.height / base.height})`;
+  const lift = q => ({ left: q.left, top: q.top - dy, width: q.width, height: q.height }); // at the start the row is still dy lower
+  for (const c of head.querySelectorAll('.zone .card')) {
+    const id = c.dataset.id, dot = head.querySelector(`.dots i[data-dot="${id}"]`);
+    if (!dot || !from.get(id)) continue;
+    const rc = c.getBoundingClientRect(), rd = dot.getBoundingClientRect(); // where they sit while moving
+    const big = on ? from.get(id) : rc, small = on ? to.get(id) : from.get(id);
+    const o = { ...ease, fill: 'both' };
+    const k = (base, a, b, fade) => [{ transformOrigin: '0 0', transform: at(base, a), opacity: fade[0] },
+      { opacity: fade[1], offset: fade[2] }, { transformOrigin: '0 0', transform: at(base, b), opacity: fade[3] }];
+    slimAnims.push(c.animate(on ? k(rc, lift(big), small, [1, 0, .35, 0]) : k(rc, lift(small), big, [0, .5, .6, 1]), o)); // up: fades in gently
+    slimAnims.push(dot.animate(on ? k(rd, lift(big), small, [0, 1, .3, 1]) : k(rd, lift(small), big, [1, 0, .7, 0]), o));
+  }
+  if (row && dy) slimAnims.push(row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], ease)); // the row slides into place
+  // Growing: the header has its full height at once, so reveal it from the top down in step with the zones,
+  // instead of its background covering the Inbox at once.
+  if (!on && h2 > h1) slimAnims.push(head.animate([{ clipPath: `inset(0 0 ${h2 - h1}px 0)` }, { clipPath: 'inset(0 0 0 0)' }], ease));
+  // Tidy up when the last frame has been drawn, not on a timer (a timer can land a frame early: a flicker).
+  // The timer stays only as a fallback for a hidden window, where animations pause.
+  const run = ++slimRun;
+  Promise.all(slimAnims.map(a => a.finished)).then(() => { if (run === slimRun) endSlim(); }, () => {});
+  slimTimer = setTimeout(() => { if (run === slimRun) endSlim(); }, SLIM_MS + 400);
+}
+function endSlim() {
+  document.body.classList.remove('anim');
+  const head = document.querySelector('.stuck');
+  if (head) { head.style.height = ''; head.style.contain = ''; }
+  slimAnims.forEach(a => a.cancel()); slimAnims = []; // also when you scroll back before it's done
+}
+let slimAnims = [], slimRun = 0;
+const SLIM_MS = 420;
+let slimTimer;
+addEventListener('scroll', updateSlim, { passive: true });
+
+/* Start screen (first run only): pick areas, confirm the sources Plate found. Everything can change later. */
+let startPick = null; // { areas: {id: bool}, sources: {k: bool}, found: Detected }
+async function startChoices() {
+  const found = api ? await api.DetectSources().catch(() => ({})) : {};
+  const areas = Object.fromEntries(AREA_CATALOG.map(a => [a.id, !!a.ticked]));
+  const sourcesOn = { todos: !!found.repos, listen: !!found.music, photos: !!found.photos, wiki: !!found.wiki, ha: false, sites: false, server: false };
+  // only the seven everyday areas start ticked, found sources or not
+  return { areas, sources: sourcesOn, found };
+}
+const START_SOURCE_AREA = { todos: 'code', listen: 'music', photos: 'photo', sites: 'web', wiki: 'own', server: 'server', ha: 'server' };
+function startScreen() {
+  const { areas, sources: on, found } = startPick;
+  const notes = { todos: found.reposNote || 'To-dos under "## ' + esc(srcConf.heading || 'Me') + '" in each project’s TODO.md',
+    listen: found.musicNote || 'Songs whose newest mixdown you haven’t heard, playable on the card',
+    photos: found.photosNote || 'Photo shoots with no edited folder yet', sites: 'Your websites, when one is down or its certificate runs out',
+    wiki: found.wikiNote || 'What changed yesterday in a notes folder kept in git', server: 'A home server over SSH: updates, failed services, full disks, late backups',
+    ha: found.haNote || 'Home Assistant: low batteries, lamps and plugs offline (needs a token)' };
+  return `<div class="start"><div class="logo"><i></i>Welcome to Plate</div>
+    <p>Plate gathers what waits on you: things you add, and things it finds by itself in your projects, music, photos, websites and
+      home. Two quick choices and you’re in. Everything can be changed later in Settings.</p>
+    <h3>1 · Areas: what your tasks are about</h3>
+    <p>Each task belongs to one area and gets its colour; the sidebar filters by them. Pierre, who made Plate, uses Music, Code, Photo
+      and Web for his projects, Server for his home server and smart home, and Own for everything else. Pick what fits your life;
+      you can add your own later.</p>
+    <div class="pick">${AREA_CATALOG.map(a => `<button class="choice${areas[a.id] ? ' on' : ''}" data-start-area="${a.id}">
+      <span class="bx">${areas[a.id] ? '✓' : ''}</span><span><b><i class="sw" style="background:${a.c}"></i>${a.name}</b><small>${a.about}</small></span></button>`).join('')}</div>
+    <h3>2 · Sources: what Plate checks for you</h3>
+    <p>Plate looked around this computer. What it found is ticked; turn on the rest if you use them, and fill them in under
+      Settings → Sources.</p>
+    <div class="srcpick">${SOURCES.map(s => `<button class="choice row${on[s.k] ? ' on' : ''}" data-start-src="${s.k}">
+      <span class="bx">${on[s.k] ? '✓' : ''}</span><b>${s.name}</b><small class="${notes[s.k].startsWith('Found') ? 'found' : ''}">${notes[s.k]}</small></button>`).join('')}</div>
+    <div class="go"><span class="muted">${Object.values(areas).filter(Boolean).length} areas · ${Object.values(on).filter(Boolean).length} sources</span>
+      <button class="add" data-start-go>Start with these</button></div></div>`;
+}
+function startGo() { // apply the choices and go to the board
+  const { areas, sources: on, found } = startPick;
+  areaList = AREA_CATALOG.map(a => ({ id: a.id, name: a.name, on: !!areas[a.id] }));
+  for (const s of SOURCES) {
+    const area = START_SOURCE_AREA[s.k];
+    sources[s.k] = { on: !!on[s.k], area: areas[area] ? area : 'own' };
+  }
+  Object.assign(srcConf, { repos: found.repos || srcConf.repos, music: found.music || srcConf.music, photos: found.photos || srcConf.photos,
+    wiki: found.wiki || srcConf.wiki, haUrl: found.haUrl || srcConf.haUrl });
+  startPick = null; view = 'board';
+  applyPal(); render(); syncSources();
+}
+
+// Reads saved data (at start-up, or from an imported file) into Plate. Missing parts keep their defaults.
+function useData(d) {
+  items = d.tasks ?? []; nextId = d.nextId ?? 1;
+  if (d.theme) theme = d.theme;
+  if (d.doneMode) { doneMode = d.doneMode; doneDays = d.doneDays ?? 7; }
+  ({ autostart = true, notify = true } = d);
+  if (d.pal) pal = d.pal;
+  if (d.areas) areaList = [...d.areas, ...AREA_CATALOG.filter(c => !d.areas.some(a => a.id === c.id)).map(c => ({ id: c.id, name: c.name, on: false }))];
+  if (d.zones) ZONES = d.zones;
+  inboxName = d.inboxName ?? inboxName; checkMode = d.checkMode ?? checkMode;
+  look = { ...look, ...d.look }; folds = { ...folds, ...d.folds };
+  for (const k in sources) sources[k] = { ...sources[k], ...d.sources?.[k] };
+  srcConf = { ...srcConf, ...d.srcConf };
+  if (!d.version || d.version < 3) { // version 2 called two sources 'pierre' and 'boxer'
+    for (const [o, n] of [['pierre', 'todos'], ['boxer', 'server']]) if (d.sources?.[o]) sources[n] = { ...sources[n], ...d.sources[o] };
+    if (d.srcConf?.boxerHost) srcConf.serverHost = d.srcConf.boxerHost;
+    delete srcConf.boxerHost;
+    items.forEach(i => { if (i.key?.startsWith('boxer:')) i.key = 'server:' + i.key.slice(6); });
+  }
+}
+
+/* add and edit: one dialog for both */
+const dlg = document.getElementById('dlg'), f = id => document.getElementById('f-' + id);
+let editing = null; // the task being edited, or null for a new one
+function openTask(i) {
+  editing = i;
+  f('a').innerHTML = Object.entries(onAreas()).map(([k, a]) => `<option value="${k}">${esc(a.name)}</option>`).join('')
+    + (i && !onAreas()[i.a] && AREAS[i.a] ? `<option value="${i.a}">${esc(AREAS[i.a].name)} (off)</option>` : '');
+  f('act').innerHTML = ACTIONS.map(a => `<option>${a}</option>`).join('');
+  f('z').innerHTML = `<option value="">${esc(inboxName)}</option>` + ZONES.map(z => `<option value="${z.id}">${esc(z.name)}</option>`).join('');
+  document.getElementById('dlg-h').textContent = i ? 'Edit task' : 'New task';
+  f('t').value = i?.t ?? '';
+  f('a').value = i?.a ?? area ?? (onAreas().own ? 'own' : Object.keys(onAreas())[0]);
+  f('act').value = i?.act ?? (act === 'All' ? 'Do' : act);
+  f('z').value = i?.zone ?? '';
+  f('n').value = i?.notes ?? '';
+  f('due').value = i?.due ?? '';
+  f('until').value = i?.until ?? '';
+  f('est').value = i?.est ?? '';
+  f('rep').value = i?.repeat ?? ''; f('repn').value = i?.repeatDays ?? 3;
+  f('links').value = i?.links ?? '';
+  draftSteps = structuredClone(i?.steps ?? []); drawSteps();
+  draftPic = i?.pic ?? ''; drawPic();
+  drawLinks();
+  f('del').hidden = !i;
+  f('open').hidden = !i?.open || !i.src; // own tasks show their links instead
+  f('open').textContent = i?.open ? 'Open ' + (i.src || 'source') + ' ↗' : '';
+  f('del').classList.remove('armed'); f('del').textContent = 'Delete';
+  dlg.showModal();
+}
+f('cancel').addEventListener('click', () => dlg.close());
+// Click outside the box closes it, like Cancel. Only when the press
+// also started outside, so selecting text inside and letting go outside doesn't close it.
+let downOutside = false;
+const outside = e => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+dlg.addEventListener('pointerdown', e => { downOutside = outside(e); });
+dlg.addEventListener('click', e => { if (downOutside && outside(e)) dlg.close(); downOutside = false; });
+
+/* steps: a small checklist inside a task, edited in the task box */
+let draftSteps = [], draftPic = '';
+function drawSteps() {
+  f('steps').innerHTML = draftSteps.map((s, n) => `<div class="step"><label><input type="checkbox" data-step="${n}" ${s.done ? 'checked' : ''}>
+    <span>${esc(s.t)}</span></label><button type="button" data-rmstep="${n}" title="Remove">×</button></div>`).join('');
+}
+f('step').addEventListener('keydown', e => { // Enter adds the step instead of saving the task
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (f('step').value.trim()) { draftSteps.push({ t: f('step').value.trim(), done: false }); f('step').value = ''; drawSteps(); }
+});
+f('steps').addEventListener('click', e => {
+  if (e.target.dataset.step) draftSteps[+e.target.dataset.step].done = e.target.checked;
+  if (e.target.dataset.rmstep) { draftSteps.splice(+e.target.dataset.rmstep, 1); drawSteps(); }
+});
+
+/* links: one per line; each opens through Go (web page, file or folder) */
+function drawLinks() {
+  const ls = f('links').value.split('\n').map(l => l.trim()).filter(Boolean);
+  f('linklist').innerHTML = ls.map(l => `<button type="button" class="link" data-link="${esc(l)}">${esc(shortLink(l))} ↗</button>`).join('');
+}
+const shortLink = l => /^https?:\/\//.test(l) ? l.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : l.split('/').filter(Boolean).pop() || l;
+f('links').addEventListener('input', drawLinks);
+f('linklist').addEventListener('click', e => { const l = e.target.dataset.link; if (l) api?.Open(l).catch(err => showErr('Could not open it: ' + err)); });
+
+/* picture: Go shows a file picker and keeps a copy in Plate's own folder */
+// draftPic: '' automatic, 'none' no picture, or the name of one you picked
+function drawPic() {
+  const mine = draftPic && draftPic !== 'none';
+  f('pic').innerHTML = `<option value="">Automatic</option><option value="none">No picture</option>
+    ${mine ? '<option value="mine">Your picture</option>' : ''}<option value="pick">Choose a picture…</option>`;
+  f('pic').value = mine ? 'mine' : draftPic;
+}
+f('pic').addEventListener('change', async () => {
+  const v = f('pic').value;
+  if (v !== 'pick') { if (v !== 'mine') draftPic = v; return drawPic(); }
+  const name = api ? await api.PickPicture().catch(err => { showErr('Could not use that picture: ' + err); return ''; }) : '';
+  if (name) draftPic = name;
+  drawPic(); // cancelled: back to what it was
+});
+f('open').addEventListener('click', () => openSource(editing));
+// Go opens it: a web page in the browser, a REAPER project in REAPER, a file or folder in its usual app.
+const openSource = i => api?.Open(i.open).catch(e => showErr('Could not open it: ' + e));
+// Save is the form's only submit button, so Enter saves. 'submit' runs before the dialog closes, while the fields still hold this task.
+dlg.querySelector('form').addEventListener('submit', () => {
+  const i = editing ?? { id: nextId++, src: '', done: false };
+  const links = f('links').value.trim();
+  Object.assign(i, { t: f('t').value.trim(), a: f('a').value, act: f('act').value, zone: f('z').value || null, notes: f('n').value,
+    due: f('due').value, until: f('until').value, est: f('est').value, repeat: f('rep').value, repeatDays: Math.max(1, +f('repn').value || 3),
+    steps: draftSteps, pic: draftPic, links });
+  if (!i.src) i.open = links.split('\n')[0].trim() || undefined; // an own task's first link is what its card opens
+  if (!editing) items.push(i);
+  render();
+});
+f('del').addEventListener('click', () => { // first click arms, second click deletes
+  if (!f('del').classList.contains('armed')) { f('del').classList.add('armed'); f('del').textContent = 'Click again to delete'; return; }
+  items = items.filter(i => i !== editing);
+  dlg.close(); render();
+});
+
+function settings() {
+  const seg = (key, opts, on, attr = 'set') => `<span class="seg">${opts.map(([v, label]) =>
+    `<button data-${attr}="${key}" data-val="${v}" class="${v === on ? 'on' : ''}">${label}</button>`).join('')}</span>`;
+  const onOff = (key, on, attr) => seg(key, [['1', 'On'], ['0', 'Off']], on ? '1' : '0', attr);
+  const count = id => items.filter(i => i.a === id && !i.done).length;
+  const ctl = (kind, id, n, len) => `<span class="ctl">
+    <button data-up="${kind}" data-idx="${n}" title="Move up" ${n ? '' : 'disabled'}>↑</button>
+    <button data-down="${kind}" data-idx="${n}" title="Move down" ${n < len - 1 ? '' : 'disabled'}>↓</button>
+    <button data-del="${kind}" data-id="${id}" class="${armed === kind + id ? 'armed' : ''}">${armed === kind + id ? 'Sure?' : 'Remove'}</button></span>`;
+  const areaOpts = sel => Object.entries(onAreas()).map(([k, a]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+  return `<div class="settings-page"><div class="top"><h1>Settings</h1></div><div class="settings" style="margin-top:20px">
+    <section><h3>Look<small>How Plate and its tasks look.</small></h3><div>
+      <div class="row"><label>Theme</label><span class="seg">${['Light', 'Dark', 'System'].map(o => `<button data-settheme="${o.toLowerCase()}" class="${o.toLowerCase() === theme ? 'on' : ''}">${o}</button>`).join('')}</span></div>
+      <div class="row"><label>Colour theme</label><span class="seg">${Object.keys(PALETTES).map(p =>
+        `<button data-pal="${p}" class="${p === pal ? 'on' : ''}">${p}</button>`).join('')}</span></div>
+      <div class="row"><label></label><span style="display:flex;gap:5px">${Object.values(onAreas()).map(a =>
+        `<i class="sw" style="width:22px;height:22px;border-radius:6px;background:${a.c}"></i>`).join('')}</span></div>
+      <div class="row"><label>Pictures</label>${seg('autopic', [['on', 'Automatic'], ['off', 'Only ones I pick']], look.autopic)}</div>
+      <div class="row"><label>Card size</label>${seg('size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], look.size)}</div>
+      <div class="row"><label>Area colour</label>${seg('colour', [['card', 'Whole block'], ['stripe', 'Stripe'], ['dot', 'Dot']], look.colour)}</div>
+      <div class="row"><label>Show on cards</label>${seg('show', [['label', 'Area and action'], ['source', 'Source'], ['both', 'Both']], look.show)}</div></div></section>
+    <section id="set-areas"><h3>Areas<small>What a task is about. Tick the ones you use; the others wait here, greyed. Click the colour to change it.</small></h3><div>
+      ${areaList.map((a, n) => `<div class="row edit${isOn(a) ? '' : ' off'}"><input type="checkbox" data-area-on="${a.id}" ${isOn(a) ? 'checked' : ''} title="Use this area">
+        <input type="color" data-area-colour="${a.id}" value="${AREAS[a.id].c}" title="Colour">
+        <input class="name" data-area-name="${a.id}" value="${esc(a.name)}"><span class="muted">${isOn(a) ? count(a.id) + ' open' : esc(AREA_CATALOG.find(c => c.id === a.id)?.about ?? '')}</span>
+        ${ctl('area', a.id, n, areaList.length)}</div>`).join('')}
+      <div class="row"><button class="addrow" data-add="area">+ Add area</button></div></div></section>
+    <section id="set-zones"><h3>Zones<small>Where you plan. A rule pulls in tasks due within that many days; leave it empty for none.</small></h3><div>
+      <div class="row edit"><input class="name" data-inbox-name value="${esc(inboxName)}"><span class="muted">automatic tasks land here · can’t be removed</span></div>
+      ${ZONES.map((z, n) => `<div class="row edit"><input class="name" data-zone-name="${z.id}" value="${esc(z.name)}">
+        <span class="muted">due within</span><input type="number" class="days" min="0" max="365" data-zone-days="${z.id}" value="${z.days ?? ''}" placeholder="–"><span class="muted">days</span>
+        ${ctl('zone', z.id, n, ZONES.length)}</div>`).join('')}
+      <div class="row"><button class="addrow" data-add="zone">+ Add zone</button></div></div></section>
+    <section><h3>Sources<small>Where automatic tasks come from, and which area they go to. Off hides their tasks.</small></h3><div>
+      ${SOURCES.map(({ k, name, fields }) =>
+        `<div class="src${sources[k].on ? '' : ' off'}"><div class="row edit"><label>${name}</label>${onOff(k, sources[k].on, 'src')}
+          <select data-src-area="${k}">${areaOpts(sources[k].area)}</select></div>
+          ${sources[k].on ? fields.map(([key, label, ph, kind]) => `<div class="row conf"><label>${label}</label>${
+            kind === 'check' ? `<input type="checkbox" data-conf="${key}" ${srcConf[key] ? 'checked' : ''}>`
+            : kind === 'area' ? `<textarea data-conf="${key}" rows="3" placeholder="${ph}">${esc(srcConf[key])}</textarea>`
+            : `<input ${kind === 'password' ? 'type="password"' : ''} data-conf="${key}" value="${esc(srcConf[key])}" placeholder="${ph}" spellcheck="false">`}</div>`).join('') : ''}</div>`).join('')}
+      <div class="row"><label>Check sources</label>${seg('check', [['open', 'When opened'], ['hour', 'Every hour'], ['hand', 'By hand']], checkMode, 'mode')}
+        <button class="addrow${checking ? ' ' + checking : ''}" data-checknow>${{ busy: '<i class="spin">↻</i> Checking…', done: '✓ Checked' }[checking] ?? 'Check now'}</button></div></div></section>
+    <section><h3>Desktop<small>How Plate fits into KDE.</small></h3><div>
+      ${[['autostart', 'Start on login', autostart, ''], ['notify', 'Notifications', notify, 'when a new automatic task lands']].map(([k, label, on, note]) =>
+        `<div class="row"><label>${label}</label>${onOff(k, on, 'extra')}<span class="muted">${note}</span></div>`).join('')}</div></section>
+    <section><h3>Data<small>Plate never changes your files.</small></h3><div>
+      <div class="row"><label>Saved in</label><span class="mono muted">~/.local/share/plate/</span></div>
+      <div class="row"><label>Backup</label><button class="addrow" data-export>Export…</button>
+        <button class="addrow${armed === 'import' ? ' armed' : ''}" data-import>${armed === 'import' ? 'Click again: replaces everything' : 'Import…'}</button>
+        <span class="muted">A file with all your tasks and settings, to keep or move to another computer.</span></div>
+      <div class="row"><label>Done tasks leave</label><span class="seg">${[['now', 'At once'], ['days', 'After'], ['never', 'Never']].map(([k, o]) =>
+        `<button data-done="${k}" class="${k === doneMode ? 'on' : ''}">${o}</button>`).join('')}</span>
+        ${doneMode === 'days' ? `<input type="number" id="done-days" min="1" max="365" value="${doneDays}"> days` : ''}</div>
+      <div class="row"><label></label><span class="muted">Done tasks that left stay in the file as history.</span></div></div></section>
+  </div></div>`;
+}
+let checking = ''; // Check now: '' idle, 'busy' while sources are read, 'done' for a moment after
+async function exportData() {
+  if (!api) return;
+  const path = await api.ExportData(dataJSON()).catch(e => { showErr('Could not export: ' + e); return ''; });
+  if (path) showNote('Exported to ' + path);
+}
+async function importData() {
+  render();
+  if (!api) return;
+  const s = await api.ImportData().catch(e => { showErr('Could not import: ' + e); return ''; });
+  if (!s) return;
+  const d = JSON.parse(s);
+  if (!Array.isArray(d.tasks)) return showErr('That file isn’t a Plate export.');
+  useData(d); applyPal(); applyTheme(); applyLook(); render(); syncSources();
+  showNote(`Imported ${d.tasks.length} tasks`);
+}
+const showNote = m => { showErr(m); setTimeout(() => showErr(''), 4000); }; // the same bubble, gone after a moment
+let armed = ''; // a Remove button clicked once ("Sure?"); the next click removes
+
+/* FLIP animation (First, Last, Invert, Play): note where each visible card is, redraw, then start each card at its
+   old spot and let it glide to the new one. New cards grow in, cards that left shrink out. */
+const cardRects = () => new Map([...document.querySelectorAll('#main .card')]
+  .map(el => [el.dataset.id, { el, r: el.getBoundingClientRect() }]).filter(([, { r }]) => r.width > 0));
+let lastView = view;
+
+function render(from) { // from: optional Map of id → rect a card should glide from (the dropped ghost)
+  const before = cardRects();
+  for (const [id, r] of from ?? []) before.set(id, { r });
+  document.body.classList.toggle('starting', view === 'start');
+  side();
+  document.getElementById('main').innerHTML = view === 'board' ? board() : view === 'start' ? startScreen() : settings();
+  save();
+  updateSlim();
+  const sameView = lastView === view; lastView = view;
+  if (!sameView) scrollTo(0, 0); // Settings (and the Board) always open at the top
+  if (!sameView || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const after = cardRects(), ease = { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  for (const [id, { el, r }] of after) {
+    const o = before.get(id)?.r;
+    if (!o) { el.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], ease); continue; }
+    const dx = o.left - r.left, dy = o.top - r.top, sx = o.width / r.width, sy = o.height / r.height;
+    if (dx || dy || sx !== 1 || sy !== 1)
+      el.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` },
+        { transformOrigin: '0 0', transform: 'none' }], ease);
+  }
+  for (const [id, { el, r }] of before) if (!after.has(id)) { // the old element is detached now; float it where it was
+    Object.assign(el.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+      margin: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 5 });
+    document.body.append(el);
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.6)' }], { ...ease, fill: 'forwards' });
+    setTimeout(() => el.remove(), ease.duration + 50); // a timer, not onfinish: a hidden window pauses animations
+  }
+}
+
+document.addEventListener('click', e => {
+  if (e.target.closest('dialog')) return;
+  if (justDragged) return; // the click that ends a drag shouldn't open the card
+  const op = e.target.closest('[data-open]');
+  if (op) return openSource(items.find(i => i.id === +op.dataset.open)); // the source line opens what the task is about
+  const sk = e.target.closest('.seek');
+  if (sk) { // jump in the song: where you click on the line is how far in
+    const r = sk.getBoundingClientRect(), at = (e.clientX - r.left) / r.width, i = items.find(i => i.id === +sk.dataset.seek);
+    if (playingId !== i.id) { playingId = i.id; player.src = audioBase + '/audio/' + i.audio; }
+    const go = () => { player.currentTime = at * player.duration; player.play(); };
+    player.duration ? go() : player.addEventListener('loadedmetadata', go, { once: true });
+    return syncPlay();
+  }
+  const b = e.target.closest('button');
+  const c = e.target.closest('.card');
+  if (!b && c) return openTask(items.find(i => i.id === +c.dataset.id));
+  if (!b) return;
+  const d = b.dataset;
+  if ('new' in d) return openTask(null);
+  if (d.play) {
+    const i = items.find(i => i.id === +d.play);
+    if (playingId === i.id) player.paused ? player.play() : player.pause();
+    else { playingId = i.id; player.src = audioBase + '/audio/' + i.audio; player.play(); }
+    return syncPlay();
+  }
+  if (d.tick) {
+    const i = items.find(i => i.id === +d.tick);
+    if (i.repeat && !i.done) { // a repeating task isn't done: it hides until its next time, in the same zone
+      const next = nextTime(i);
+      i.until = next; if (i.due) i.due = next; i.lastDone = Date.now();
+      return render();
+    }
+    i.done = !i.done; i.doneAt = i.done ? Date.now() : null;
+    // a repo card ticks its line in that TODO.md too ("- [x]"), so agents see it's done; unticking puts "[ ]" back
+    if (sourceOf(i) === 'todos' && i.open) api?.TickTodo(srcConf, i.open, i.key, i.done).catch(e => showErr('Could not tick the line in ' + i.src + ': ' + e));
+  }
+  if ('themeToggle' in d) { theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; applyTheme(); }
+  if (d.settheme) { theme = d.settheme; applyTheme(); }
+  if (d.done) doneMode = d.done;
+  if (d.startArea) { startPick.areas[d.startArea] = !startPick.areas[d.startArea]; return render(); }
+  if (d.startSrc) { startPick.sources[d.startSrc] = !startPick.sources[d.startSrc]; return render(); }
+  if ('startGo' in d) return startGo();
+  if (d.extra) { // the desktop switches: tell Go to make the change right away
+    const on = d.val === '1';
+    if (d.extra === 'autostart') autostart = on; if (d.extra === 'notify') notify = on;
+    applyExtras();
+  }
+  if (d.set) { look[d.set] = d.val; applyLook(); }
+  if (d.src) { sources[d.src].on = d.val === '1'; if (sources[d.src].on) syncSources(); }
+  if (d.mode) checkMode = d.val;
+  if ('export' in d) { exportData(); return; }
+  if ('import' in d) { if (armed !== 'import') { armed = 'import'; return render(); } armed = ''; importData(); return; } // first click arms
+  if ('checknow' in d && !checking) { // the button shows it's working, then "Checked" for two seconds
+    checking = 'busy';
+    syncSources().finally(() => {
+      checking = 'done'; if (view === 'settings') render();
+      setTimeout(() => { checking = ''; if (view === 'settings') render(); }, 2000);
+    });
+  }
+  if (d.goto) { view = 'settings'; render(); return document.getElementById('set-' + d.goto)?.scrollIntoView({ behavior: 'smooth' }); }
+  const list = { area: areaList, zone: ZONES };
+  if (d.up || d.down) { const l = list[d.up || d.down], n = +d.idx, m = n + (d.up ? -1 : 1); [l[n], l[m]] = [l[m], l[n]]; applyPal(); }
+  if (d.add === 'area') { areaList.push({ id: 'a' + Date.now(), name: 'New area', on: true }); applyPal(); }
+  if (d.add === 'zone') ZONES.push({ id: 'z' + Date.now(), name: 'New zone', days: null });
+  const wasArmed = armed; armed = '';
+  if (d.del && wasArmed !== d.del + d.id) armed = d.del + d.id; // first click
+  else if (d.del === 'area' && areaList.length > 1) {
+    areaList = areaList.filter(a => a.id !== d.id);
+    const first = areaList[0].id;
+    items.forEach(i => { if (i.a === d.id) i.a = first; });
+    for (const s of Object.values(sources)) if (s.area === d.id) s.area = first;
+    if (area === d.id) area = null;
+    applyPal();
+  } else if (d.del === 'zone') {
+    ZONES = ZONES.filter(z => z.id !== d.id);
+    items.forEach(i => { if (i.zone === d.id) i.zone = null; });
+  }
+  if (d.view) { view = d.view === 'settings' && view === 'settings' ? 'board' : d.view; area = null; } // Settings again → back to Board
+  if (d.area) { view = 'board'; area = area === d.area ? null : d.area; }
+  if (d.act) { view = 'board'; act = act === d.act ? 'All' : d.act; } // click again to show all
+  if (d.pal) { pal = d.pal; areaList.forEach(a => { if (PALETTES[pal][a.id]) delete a.color; }); applyPal(); } // a colour theme replaces colours you picked
+  render();
+});
+
+document.addEventListener('change', e => {
+  const d = e.target.dataset, v = e.target.value;
+  if (e.target.id === 'done-days') doneDays = Math.max(1, Math.round(+v) || 7);
+  else if (e.target.id === 'sort') sort = v;
+  else if (d.areaName) areaList.find(a => a.id === d.areaName).name = v.trim() || 'Area';
+  else if (d.areaOn) { const a = areaList.find(a => a.id === d.areaOn); a.on = e.target.checked; if (!a.on && area === a.id) area = null; }
+  else if (d.areaColour) areaList.find(a => a.id === d.areaColour).color = v;
+  else if (d.zoneName) ZONES.find(z => z.id === d.zoneName).name = v.trim() || 'Zone';
+  else if (d.zoneDays) ZONES.find(z => z.id === d.zoneDays).days = v === '' ? null : Math.max(0, Math.round(+v));
+  else if ('inboxName' in d) inboxName = v.trim() || 'Inbox';
+  else if (d.conf) srcConf[d.conf] = e.target.type === 'checkbox' ? e.target.checked : v.trim(); // a source's setting
+  else if (d.srcArea) { sources[d.srcArea].area = v; items.forEach(i => { if (sourceOf(i) === d.srcArea) i.a = v; }); }
+  else return;
+  applyPal(); render();
+});
+
+/* Sources (read by Go), checked as Settings → Check sources says (on open and focus, hourly, or by hand):
+   - "## <heading>" in each <projects folder>/<project>/TODO.md → to-dos.
+   - the newest mixdown of each song in the music folder → Music "Listen" tasks with a player.
+   - websites that are down or whose certificate runs out within two weeks; shoot folders with no
+     edited folder; what changed in a notes folder yesterday (one Read task a day). See sources.go.
+   - a home server over SSH: updates or a restart waiting, failed services, containers down, disks 90 % full, a late backup
+     (server.go); Home Assistant: low or dead batteries, lamps and plugs offline (homeassistant.go).
+   New items land in the Inbox; one whose source is gone leaves by itself. A ticked one stays hidden while its source is
+   unchanged: a changed line or a new render is a new task. When a source can't look (drive unplugged, no network), its tasks
+   are left alone. */
+const guessAct = t => /\b(listen|hear)/i.test(t) ? 'Listen' : /\b(try|test|check)/i.test(t) ? 'Try'
+  : /\bread\b/i.test(t) ? 'Read' : /\b(decide|choose|pick)|\?/i.test(t) ? 'Decide' : 'Do';
+const isListen = k => k.startsWith('listen:');
+function merge(mine, found) { // mine(key): does a task belong to this source. Returns { changed, added }.
+  const keys = new Set(found.map(f => f.key)), n = items.length, added = [];
+  items = items.filter(i => !i.key || !mine(i.key) || keys.has(i.key) || i.done); // done ones stay, for the Done list and history
+  const have = new Set(items.map(i => i.key));
+  for (const i of items) { // keeps links and automatic pictures current
+    const f = found.find(f => f.key === i.key);
+    if (f) { if (f.open) i.open = f.open; i.autoPic = f.autoPic || ''; }
+  }
+  for (const f of found) if (!have.has(f.key)) {
+    have.add(f.key);
+    const i = { id: nextId++, zone: null, notes: '', done: false, ...f };
+    items.push(i); added.push(i);
+  }
+  return { changed: items.length !== n || added.length > 0, added };
+}
+let audioBase = '';
+async function syncSources() {
+  if (!api?.ProjectTodos || drag) return;
+  try {
+    audioBase ||= await api.AudioBase();
+    const none = { changed: false, added: [] };
+    const p = sources.todos.on ? await api.ProjectTodos(srcConf) : null;
+    const r1 = p ? merge(k => sourceOf({ key: k }) === 'todos', p.map(f => ({ key: f.key, t: f.title, notes: f.notes, project: f.project,
+      a: sources.todos.area, act: guessAct(f.text), src: f.project + '/TODO.md', open: f.path, autoPic: f.autoPic }))) : none;
+    const m = sources.listen.on ? await api.Mixdowns(srcConf) : null;
+    const r2 = m?.mounted ? merge(isListen, m.items.map(f => ({ key: f.key, t: f.song, a: sources.listen.area, act: 'Listen',
+      src: 'music drive', audio: f.audio, notes: f.file, open: f.open, autoPic: f.autoPic }))) : none;
+    const rest = [];
+    for (const s of SOURCES.filter(s => s.call && sources[s.k].on)) { // websites, photos, wiki: same shape from Go
+      const res = await api[s.call](srcConf);
+      if (res.ok) rest.push(merge(k => k.startsWith(s.prefix), res.items.map(f => ({ ...f, a: sources[s.k].area }))));
+    }
+    const all = [r1, r2, ...rest];
+    if (all.some(r => r.changed)) render();
+    const added = all.flatMap(r => r.added);
+    if (notify && added.length) api.Notify(added.length === 1 ? `${added[0].act}: ${added[0].t}` : `${added.length} new tasks on your plate`,
+      added.length === 1 ? added[0].src : added.slice(0, 3).map(i => i.t).join(' · ') + (added.length > 3 ? ' …' : ''));
+  } catch (e) { showErr('Could not read a source: ' + e); }
+}
+
+/* player: one shared audio element; the card's button plays or pauses, the thin bar shows how far */
+const player = new Audio();
+let playingId = null;
+const playIcon = id => id === playingId && !player.paused ? '❚❚' : '▶';
+const syncPlay = () => document.querySelectorAll('.play').forEach(b => { b.textContent = playIcon(+b.dataset.play); });
+['play', 'pause', 'ended'].forEach(ev => player.addEventListener(ev, syncPlay));
+player.addEventListener('timeupdate', () => {
+  const bar = document.querySelector(`#main .card[data-id="${playingId}"] .prog`);
+  if (bar && player.duration) bar.style.width = (100 * player.currentTime / player.duration) + '%';
+});
+player.addEventListener('error', () => showErr('Could not play that file. Is the music drive plugged in?'));
+
+/* desktop extras: Go adds or removes the autostart file; done on start too, so KDE matches the switch */
+function applyExtras() {
+  if (!api) return;
+  api.SetAutostart(autostart).catch(e => showErr('Could not change a desktop setting: ' + e));
+}
+
+/* Drag with the pointer (not the browser's drag and drop, whose drag image WebKitGTK draws too big).
+   The card stays in the layout as a faded placeholder (ph) that moves as you hover, so the other cards
+   glide out of the way; a copy (ghost) follows the pointer. On release, the order in the page is saved. */
+let drag = null, justDragged = false;
+
+function flipMove(mutate) { // move the placeholder and let every other card glide to its new spot
+  const before = cardRects();
+  document.querySelectorAll('#main .card').forEach(c => c.getAnimations().forEach(a => a.cancel()));
+  mutate();
+  for (const [id, { el, r }] of cardRects()) {
+    const o = before.get(id)?.r;
+    if (!o || el === drag.ph || (o.left === r.left && o.top === r.top)) continue;
+    el.animate([{ transform: `translate(${o.left - r.left}px,${o.top - r.top}px)` }, { transform: 'none' }],
+      { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+
+function makeGhost() { // a copy of the placeholder at its size, so a card shrinks as it enters a zone
+  drag.ghost?.remove();
+  const r = drag.ph.getBoundingClientRect(), g = drag.ph.cloneNode(true);
+  g.classList.remove('ph'); g.classList.add('ghost');
+  Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px' });
+  document.body.append(g);
+  drag.ghost = g; drag.w = r.width; drag.h = r.height;
+}
+
+function moveGhost(x, y) { // keep the pointer at the same spot on the card
+  drag.ghost.style.transform = `translate3d(${x - drag.fx * drag.w}px,${y - drag.fy * drag.h}px,0)`; // transform: no layout, smooth
+}
+
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('#main .card');
+  if (e.button !== 0 || !c || c.classList.contains('done') || e.target.closest('button, .seek, .open')) return; // buttons, the song line and the source link aren't drag handles
+  const r = c.getBoundingClientRect();
+  drag = { ph: c, x: e.clientX, y: e.clientY, fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, on: false };
+});
+
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.on) { // start only after a small move, so a plain click still opens the card
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+    drag.on = true; drag.ph.classList.add('ph'); document.body.classList.add('grabbing'); makeGhost();
+  }
+  moveGhost(e.clientX, e.clientY);
+  if (e.clientY < 60) scrollBy(0, -14); else if (e.clientY > innerHeight - 60) scrollBy(0, 14);
+
+  const under = document.elementFromPoint(e.clientX, e.clientY), zone = under?.closest('#main [data-zone]');
+  document.querySelectorAll('.over').forEach(n => n !== zone && n.classList.remove('over'));
+  if (!zone) return;
+  zone.classList.add('over');
+  const list = zone.querySelector('.list') ?? zone, t = under.closest('.card');
+  const small = !!zone.dataset.zone, resize = drag.ph.classList.contains('small') !== small;
+  if (t && t !== drag.ph && list.contains(t)) {
+    if (t.getAnimations().length) return; // a card still gliding would make the placeholder jump back and forth
+    const r = t.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    if (after ? t.nextElementSibling === drag.ph : t.previousElementSibling === drag.ph) return;
+    flipMove(() => { drag.ph.classList.toggle('small', small); list.insertBefore(drag.ph, after ? t.nextElementSibling : t); });
+  } else if (!t && drag.ph.parentElement !== list) {
+    flipMove(() => { drag.ph.classList.toggle('small', small); list.append(drag.ph); });
+  }
+  if (resize) { makeGhost(); moveGhost(e.clientX, e.clientY); }
+});
+
+function endDrag(e) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.on) return;
+  justDragged = true; setTimeout(() => { justDragged = false; });
+  document.body.classList.remove('grabbing');
+  const ghostRect = d.ghost.getBoundingClientRect(); d.ghost.remove();
+  if (e.type === 'pointercancel') return render();
+  // read the new place from the page: the zone the placeholder sits in, and its neighbours
+  const id = +d.ph.dataset.id, moving = items.find(i => i.id === id), zone = d.ph.closest('[data-zone]').dataset.zone || null;
+  const sib = dir => { let n = d.ph[dir]; while (n && !n.classList.contains('card')) n = n[dir]; return n && items.find(i => i.id === +n.dataset.id); };
+  const next = sib('nextElementSibling'), prev = sib('previousElementSibling');
+  items = items.filter(i => i !== moving);
+  moving.zone = zone;
+  if (next) items.splice(items.indexOf(next), 0, moving);
+  else if (prev) items.splice(items.indexOf(prev) + 1, 0, moving);
+  else items.push(moving);
+  if (!zone) sort = 'My order'; // dragging in the grid means you want your own order
+  render(new Map([[String(id), ghostRect]]));
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
+(async () => {
+  try {
+    await pickStore();
+    const s = await store.load();
+    if (s) useData(JSON.parse(s));
+    if (!srcConf.heading && api) srcConf.heading = await api.DefaultHeading();
+    if (!s) { view = 'start'; startPick = await startChoices(); } // first time: the start screen
+    loaded = true;
+  } catch (e) { showErr('Could not read your tasks, so Plate won’t save: ' + e); }
+  if (api) audioBase = await api.AudioBase(); // card pictures and mixdowns come from Plate's local server
+  applyPal(); applyTheme(); applyLook();
+  render();
+  if (loaded) {
+    if (checkMode !== 'hand') syncSources();
+    addEventListener('focus', () => checkMode !== 'hand' && syncSources());
+    setInterval(() => checkMode === 'hour' && syncSources(), 36e5);
+  }
+  if (api) {
+    applyExtras();
+  }
+})();
+</script>
+</body>
+</html>

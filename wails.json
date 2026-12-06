@@ -1,0 +1,8 @@
+{
+  "name": "plate",
+  "outputfilename": "plate",
+  "frontend:dir": "frontend",
+  "frontend:install": "",
+  "frontend:build": "",
+  "build:tags": "webkit2_41"
+}

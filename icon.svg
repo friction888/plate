@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Plate's logo: a plate (ring) with the orange→pink dot of the app's active chips -->
+  <defs>
+    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff7a1a"/><stop offset="1" stop-color="#ea4c89"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#23252e"/><stop offset="1" stop-color="#111318"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <circle cx="64" cy="64" r="38" fill="none" stroke="#fff" stroke-width="9"/>
+  <circle cx="64" cy="64" r="22" fill="url(#hot)"/>
+</svg>
