@@ -35,6 +35,7 @@ func main() {
 		Title:            "Plate",
 		Width:            1400,
 		Height:           900,
+		WindowStartState: options.Maximised,                       // fills the screen, panel and title bar stay
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 255}, // dark from the first frame, no white flash
 		AssetServer:      &assetserver.Options{Assets: page},
 		Bind:             []any{app},

@@ -214,6 +214,12 @@
   .row input.days { width: 58px; }
   .row input[type=color] { width: 30px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
   .ctl { margin-left: auto; display: flex; gap: 4px; }
+  #menu { inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink);
+    box-shadow: 0 8px 30px #0004; min-width: 170px; }
+  #menu small { display: block; padding: 4px 10px 6px; color: var(--soft); font-size: 12px; }
+  #menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 9px; font-size: 13px; color: var(--ink); }
+  #menu button:hover:not(:disabled) { background: var(--chip); }
+  #menu button:disabled { color: var(--soft); }
   .ctl button, .addrow { padding: 5px 11px; border-radius: 9px; background: var(--chip); color: var(--mid); }
   .ctl button:hover:not(:disabled), .addrow:hover { color: var(--ink); }
   .ctl button:disabled { opacity: .35; cursor: default; }
@@ -288,6 +294,7 @@
 <aside id="side"></aside>
 <main id="main"></main>
 <div id="err" popover="manual"></div>
+<div id="menu" popover="manual"></div>
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlg-h">New task</h2>
   <label for="f-t">Title</label><input id="f-t" required autocomplete="off">
@@ -517,10 +524,11 @@ function updateSlim() {
   const head = document.querySelector('.stuck');
   let on = document.body.classList.contains('slim');
   if (view !== 'board' || !head) on = false;
-  else if (!on && scrollY > 30 && document.documentElement.scrollHeight - innerHeight > 500) on = true; // room to scroll after shrinking
+  else if (!on && scrollY > 30) on = true;
   else if (on && scrollY < 4) on = false;
   if (on === document.body.classList.contains('slim')) return;
   clearTimeout(slimTimer); endSlim();
+  const y = scrollY; // the page may get too short for it once the zones shrink
   const zs = [...head.querySelectorAll('.zone')], below = [...document.getElementById('main').children].filter(el => el !== head);
   const rects = sel => new Map([...head.querySelectorAll(sel)].map(el => [el.dataset.id ?? el.dataset.dot, el.getBoundingClientRect()]));
   const row = head.querySelector('.zones'), rowTop = () => row ? row.getBoundingClientRect().top : 0;
@@ -528,6 +536,10 @@ function updateSlim() {
   const from = on ? rects('.zone .card') : rects('.zone .dots i'); // shrinking: cards start where they are; growing: out of their bars
   document.body.classList.toggle('slim', on);
   const h2 = head.offsetHeight, zAfter = zs.map(z => z.offsetHeight), dy = top1 - rowTop(); // how far the zone row moved
+  // A short page: shrinking would leave too little to scroll, the page would jump back up and the zones grow again.
+  // Blank space at the bottom keeps it scrolled.
+  const root = document.documentElement; root.style.paddingBottom = '';
+  if (on) { root.style.paddingBottom = Math.max(0, y + 40 - (root.scrollHeight - innerHeight)) + 'px'; if (scrollY !== y) scrollTo(0, y); }
   const to = on ? rects('.zone .dots i') : null;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -956,6 +968,7 @@ document.addEventListener('change', e => {
   else if (d.conf) srcConf[d.conf] = e.target.type === 'checkbox' ? e.target.checked : v.trim(); // a source's setting
   else if (d.srcArea) { sources[d.srcArea].area = v; items.forEach(i => { if (sourceOf(i) === d.srcArea) i.a = v; }); }
   else return;
+  if (e.target.type === 'number') { side(); save(); return; } // no re-render: a new input would lose the hover, and the arrows would take one click at a time
   applyPal(); render();
 });
 
@@ -1064,6 +1077,7 @@ document.addEventListener('pointerdown', e => {
   const c = e.target.closest('#main .card');
   if (e.button !== 0 || !c || c.classList.contains('done') || e.target.closest('button, .seek, .open')) return; // buttons, the song line and the source link aren't drag handles
   const r = c.getBoundingClientRect();
+  e.preventDefault(); // no text selection while dragging (a click still fires)
   drag = { ph: c, x: e.clientX, y: e.clientY, fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, on: false };
 });
 
@@ -1114,6 +1128,31 @@ function endDrag(e) {
   render(new Map([[String(id), ghostRect]]));
 }
 document.addEventListener('pointerup', endDrag);
+
+// Right-click a card: move it to a zone or the Inbox (the same as dragging it there).
+const menu = document.getElementById('menu');
+document.addEventListener('contextmenu', e => {
+  const c = e.target.closest('#main .card');
+  if (!c || c.classList.contains('done')) return;
+  e.preventDefault();
+  const i = items.find(i => i.id === +c.dataset.id), here = zoneOf(i);
+  menu.innerHTML = '<small>Move to</small>' + [...ZONES, { id: null, name: inboxName }]
+    .map(z => `<button data-move="${z.id ?? ''}" data-id="${i.id}"${z.id === here ? ' disabled' : ''}>${esc(z.name)}</button>`).join('');
+  menu.showPopover();
+  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + 'px';
+  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + 'px';
+});
+// Closed by hand, not by the browser: WebKit's own light dismiss closed it on the right button's release.
+document.addEventListener('pointerdown', e => { if (!menu.contains(e.target) && menu.matches(':popover-open')) menu.hidePopover(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.matches(':popover-open')) menu.hidePopover(); });
+menu.addEventListener('click', e => {
+  const b = e.target.closest('[data-move]');
+  if (!b) return;
+  e.stopPropagation(); menu.hidePopover();
+  const i = items.find(i => i.id === +b.dataset.id);
+  i.zone = b.dataset.move || null;
+  render();
+});
 document.addEventListener('pointercancel', endDrag);
 
 (async () => {
