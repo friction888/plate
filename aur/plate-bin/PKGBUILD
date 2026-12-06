@@ -1,0 +1,34 @@
+# Maintainer: Pierre Björklund <111867549+friction888@users.noreply.github.com>
+pkgname=plate-bin
+pkgver=1.1.0
+pkgrel=1
+pkgdesc='A to-do board for what waits on you: your own tasks plus the ones that find themselves'
+arch=('x86_64')
+url='https://github.com/friction888/plate'
+license=('GPL-3.0-only')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'xdg-utils')
+optdepends=('libnotify: notifications for new automatic tasks'
+            'gst-plugins-good: playing mixdowns on cards'
+            'openssh: the home server source'
+            'git: the notes folder source')
+provides=('plate')
+conflicts=('plate')
+source=("plate-$pkgver.tar.gz::$url/releases/download/v$pkgver/plate-linux-amd64.tar.gz")
+sha256sums=('fb6302cdf5db8403b5551224ad32f36efa0c1535f3f942cf8c26362ebc794ed6')
+
+package() {
+  cd plate
+  install -Dm755 plate "$pkgdir/usr/bin/plate"
+  install -Dm644 icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/plate.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/plate.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Plate
+Comment=What waits on you
+Exec=plate
+Icon=plate
+Categories=Utility;
+StartupWMClass=plate
+DESKTOP
+}

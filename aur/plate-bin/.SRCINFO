@@ -1,0 +1,22 @@
+pkgbase = plate-bin
+	pkgdesc = A to-do board for what waits on you: your own tasks plus the ones that find themselves
+	pkgver = 1.1.0
+	pkgrel = 1
+	url = https://github.com/friction888/plate
+	arch = x86_64
+	license = GPL-3.0-only
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libsoup3
+	depends = glib2
+	depends = xdg-utils
+	optdepends = libnotify: notifications for new automatic tasks
+	optdepends = gst-plugins-good: playing mixdowns on cards
+	optdepends = openssh: the home server source
+	optdepends = git: the notes folder source
+	provides = plate
+	conflicts = plate
+	source = plate-1.1.0.tar.gz::https://github.com/friction888/plate/releases/download/v1.1.0/plate-linux-amd64.tar.gz
+	sha256sums = fb6302cdf5db8403b5551224ad32f36efa0c1535f3f942cf8c26362ebc794ed6
+
+pkgname = plate-bin

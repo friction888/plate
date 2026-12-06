@@ -59,6 +59,12 @@ the project's name. Ticking the card ticks the line, so the agent sees it's done
 Plate runs on **Linux** (made on KDE Plasma; other desktops should work). It needs WebKitGTK 4.1, which most
 distributions have (Arch: `webkit2gtk-4.1`, Debian and Ubuntu: `libwebkit2gtk-4.1-0`).
 
+**Arch Linux and friends (CachyOS, EndeavourOS, Manjaro):** Plate is in the AUR as `plate-bin`:
+
+```bash
+yay -S plate-bin
+```
+
 **From a release:** download `plate-linux-amd64.tar.gz` from the
 [Releases](https://github.com/friction888/plate/releases) page, unpack it and run `./install.sh`. That puts Plate in
 your app menu (`~/.local/bin/plate`, `plate.desktop`, an icon). Run it again to update.
