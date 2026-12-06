@@ -767,7 +767,7 @@ function settings() {
             : `<input ${kind === 'password' ? 'type="password"' : ''} data-conf="${key}" value="${esc(srcConf[key])}" placeholder="${ph}" spellcheck="false">`}</div>`).join('') : ''}</div>`).join('')}
       <div class="row"><label>Check sources</label>${seg('check', [['open', 'When opened'], ['hour', 'Every hour'], ['hand', 'By hand']], checkMode, 'mode')}
         <button class="addrow${checking ? ' ' + checking : ''}" data-checknow>${{ busy: '<i class="spin">↻</i> Checking…', done: '✓ Checked' }[checking] ?? 'Check now'}</button></div></div></section>
-    <section><h3>Desktop<small>How Plate fits into KDE.</small></h3><div>
+    <section><h3>Desktop<small>How Plate fits into your desktop.</small></h3><div>
       ${[['autostart', 'Start on login', autostart, ''], ['notify', 'Notifications', notify, 'when a new automatic task lands']].map(([k, label, on, note]) =>
         `<div class="row"><label>${label}</label>${onOff(k, on, 'extra')}<span class="muted">${note}</span></div>`).join('')}</div></section>
     <section><h3>Data<small>Plate never changes your files.</small></h3><div>
@@ -779,8 +779,14 @@ function settings() {
         `<button data-done="${k}" class="${k === doneMode ? 'on' : ''}">${o}</button>`).join('')}</span>
         ${doneMode === 'days' ? `<input type="number" id="done-days" min="1" max="365" value="${doneDays}"> days` : ''}</div>
       <div class="row"><label></label><span class="muted">Done tasks that left stay in the file as history.</span></div></div></section>
+    <section><h3>About<small>Plate ${esc(appVersion)}</small></h3><div>
+      <div class="row"><label>Licence</label><span class="muted">Free for personal use · PolyForm Noncommercial 1.0.0</span></div>
+      <div class="row"><label></label><button class="addrow" data-url="${REPO}">GitHub</button>
+        <button class="addrow" data-url="${REPO}/issues">Report a problem</button></div></div></section>
   </div></div>`;
 }
+const REPO = 'https://github.com/friction888/plate';
+let appVersion = 'dev'; // set by Go: the release tag, or 'dev' for your own build
 let checking = ''; // Check now: '' idle, 'busy' while sources are read, 'done' for a moment after
 async function exportData() {
   if (!api) return;
@@ -877,6 +883,7 @@ document.addEventListener('click', e => {
   if (d.startArea) { startPick.areas[d.startArea] = !startPick.areas[d.startArea]; return render(); }
   if (d.startSrc) { startPick.sources[d.startSrc] = !startPick.sources[d.startSrc]; return render(); }
   if ('startGo' in d) return startGo();
+  if (d.url) return api?.Open(d.url).catch(e => showErr('Could not open it: ' + e));
   if (d.extra) { // the desktop switches: tell Go to make the change right away
     const on = d.val === '1';
     if (d.extra === 'autostart') autostart = on; if (d.extra === 'notify') notify = on;
@@ -1101,6 +1108,7 @@ document.addEventListener('pointercancel', endDrag);
     if (!s) { view = 'start'; startPick = await startChoices(); } // first time: the start screen
     loaded = true;
   } catch (e) { showErr('Could not read your tasks, so Plate won’t save: ' + e); }
+  if (api) appVersion = await api.Version();
   if (api) audioBase = await api.AudioBase(); // card pictures and mixdowns come from Plate's local server
   applyPal(); applyTheme(); applyLook();
   render();

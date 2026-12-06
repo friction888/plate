@@ -27,7 +27,7 @@ func exePath() string {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// SetAutostart adds or removes ~/.config/autostart/plate.desktop, which KDE opens at login.
+// SetAutostart adds or removes ~/.config/autostart/plate.desktop, which Linux desktops open at login.
 func (a *App) SetAutostart(on bool) error {
 	dir, _ := os.UserConfigDir()
 	path := filepath.Join(dir, "autostart", "plate.desktop")
@@ -44,7 +44,7 @@ func (a *App) SetAutostart(on bool) error {
 	return os.WriteFile(path, []byte(entry), 0o644)
 }
 
-// Notify shows a desktop notification through notify-send (part of libnotify, on every KDE install).
+// Notify shows a desktop notification through notify-send (part of libnotify, on almost every desktop).
 func (a *App) Notify(title, body string) error {
 	return exec.Command("notify-send", "-a", "Plate", "-i", "plate", title, body).Run()
 }

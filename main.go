@@ -19,6 +19,12 @@ var assets embed.FS
 
 func fsSub(dir string) (fs.FS, error) { return fs.Sub(assets, dir) }
 
+// version is the release tag; the release build sets it with -ldflags "-X main.version=v1.0.0".
+var version = "dev"
+
+// Version tells the page which Plate this is, for Settings → About.
+func (a *App) Version() string { return version }
+
 func main() {
 	if err := startAudioServer(); err != nil {
 		log.Println("no audio player:", err) // Plate still works, it just can't play mixdowns
