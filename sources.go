@@ -21,6 +21,7 @@ type Found struct {
 	Notes   string `json:"notes"`
 	Open    string `json:"open"`    // what the card's source link opens: a web address, file or folder
 	AutoPic string `json:"autoPic"` // a picture for the card (autopic.go), "" if none
+	Project string `json:"project,omitempty"`
 }
 
 // SourceResult: Ok false means "couldn't look" (drive unplugged, no network), so the page leaves that source's tasks alone.

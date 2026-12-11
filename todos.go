@@ -36,7 +36,7 @@ func (a *App) ProjectTodos(cfg SourceConfig) ([]TodoItem, error) {
 	if root == "" || cfg.Heading == "" {
 		return []TodoItem{}, nil
 	}
-	files, err := filepath.Glob(filepath.Join(root, "*", "TODO.md"))
+	files, err := filepath.Glob(filepath.Join(root, "*", todoFile(cfg)))
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ var checkbox = regexp.MustCompile(`^((?:[-*]|\d+\.)\s+)(\[[ xX]\]\s+)?`)
 // "- [ ]" becomes "- [x]", so agents see it's done. The only change Plate makes outside its own data. It only
 // touches <projects folder>/*/TODO.md, only the "## <heading>" section, and only the one line whose text matches the card.
 func (a *App) TickTodo(cfg SourceConfig, path, key string, done bool) error {
-	if ok, _ := filepath.Match(filepath.Join(expandHome(cfg.Repos), "*", "TODO.md"), path); !ok || cfg.Repos == "" {
+	if ok, _ := filepath.Match(filepath.Join(expandHome(cfg.Repos), "*", todoFile(cfg)), path); !ok || cfg.Repos == "" {
 		return errors.New("not a project TODO.md: " + path)
 	}
 	b, err := os.ReadFile(path)
@@ -140,4 +140,12 @@ func (a *App) TickTodo(cfg SourceConfig, path, key string, done bool) error {
 		return os.Rename(tmp, path) // whole file at once, so an agent never reads it half written
 	}
 	return nil // already as asked, or the line is gone: nothing to do
+}
+
+// todoFile is the file each project keeps its list in: TODO.md unless a rule names another.
+func todoFile(cfg SourceConfig) string {
+	if cfg.TodoFile == "" {
+		return "TODO.md"
+	}
+	return cfg.TodoFile
 }

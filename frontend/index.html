@@ -283,6 +283,9 @@
     background-size: 5px 5px; background-repeat: no-repeat; }
   dialog option { background: var(--panel); color: var(--ink); }
   dialog .pair { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  dialog .pair.two { grid-template-columns: 1fr 1fr; } dialog .pair[hidden] { display: none; }
+  dialog .browse { display: flex; gap: 8px; } dialog .browse button { flex: none; padding: 0 12px; border-radius: 10px; background: var(--chip); color: var(--ink); }
+  .rule .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog .btns { display: flex; gap: 8px; margin-top: 20px; }
   dialog .btns button { height: 40px; padding: 0 18px; border-radius: 12px; background: var(--chip); }
   dialog .btns .save { background: var(--on); color: var(--onink); font-weight: 600; margin-left: auto; }
@@ -321,6 +324,30 @@
   <div id="f-linklist"></div>
   <div class="btns"><button type="button" class="del" id="f-del">Delete</button>
     <button type="button" id="f-cancel">Cancel</button><button class="save">Save</button></div>
+</form></dialog>
+
+<dialog id="rdlg"><form method="dialog">
+  <h2 id="r-h">New rule</h2>
+  <div class="pair">
+    <div><label for="r-kind">Watch for</label><select id="r-kind"><option value="folders">New folders</option>
+      <option value="files">New files</option><option value="section">A section in a file</option></select></div>
+    <div><label for="r-a">Area</label><select id="r-a"></select></div>
+    <div><label for="r-act">Action</label><select id="r-act"></select></div>
+  </div>
+  <label for="r-folder" id="r-folder-l">In</label>
+  <div class="browse"><input id="r-folder" placeholder="~/Pictures" spellcheck="false" required><button type="button" data-rbrowse="folder">Browse…</button></div>
+  <div class="pair two" id="r-sec">
+    <div><label for="r-file">File in each folder</label>
+      <div class="browse"><input id="r-file" placeholder="TODO.md" spellcheck="false"><button type="button" data-rbrowse="file">Browse…</button></div></div>
+    <div><label for="r-head">Lines under the heading</label><input id="r-head" placeholder="Me" spellcheck="false"></div>
+  </div>
+  <div class="pair">
+    <div><label for="r-z">Zone</label><select id="r-z"></select></div>
+    <div><label for="r-due">Due after … days</label><input id="r-due" type="number" min="0" max="365" placeholder="–"></div>
+    <div><label for="r-leave">A card leaves</label><select id="r-leave"><option value="gone">Ticked or gone</option><option value="ticked">Only ticked</option></select></div>
+  </div>
+  <div class="btns"><button type="button" class="del" id="r-del">Remove</button>
+    <button type="button" id="r-cancel">Cancel</button><button class="save">Save</button></div>
 </form></dialog>
 
 <script>
@@ -378,7 +405,6 @@ let look = { size: 'm', colour: 'card', show: 'both', autopic: 'on' };   // card
 // Automatic sources. A task's source is known from the start of its key; project to-dos have no prefix.
 // fields: what each source needs (Settings → Sources), as [setting, label, placeholder, kind]
 const SOURCES = [
-  { k: 'todos', name: 'Your to-dos in projects', area: 'code', fields: [['repos', 'Projects folder', '~/dev'], ['heading', 'Heading in TODO.md', 'Me']] },
   { k: 'listen', name: 'Unheard mixdowns', area: 'music', prefix: 'listen:',
     fields: [['music', 'Music folder or drive', 'Music'], ['mixdownFolder', 'Mixdowns folder', 'Mixdowns'], ['skipFolder', 'Leave out folder', 'Old']] },
   { k: 'sites', name: 'Websites down', area: 'web', prefix: 'site:', call: 'Sites', fields: [['sites', 'Websites, one per line', 'example.com', 'area']] },
@@ -393,7 +419,15 @@ const SOURCES = [
 // What each source looks for. New users start empty (the heading gets their first name from Go).
 let srcConf = { repos: '', heading: '', music: '', mixdownFolder: '', skipFolder: '', photos: '', editedWords: 'Edited', sites: '',
   wiki: '', serverHost: '', diskNames: '', haUrl: '', haToken: '', haFromClaude: false };
-const DATA_VERSION = 3; // 3: sources 'pierre' and 'boxer' renamed 'todos' and 'server'
+const DATA_VERSION = 4; // 3: sources 'pierre' and 'boxer' renamed 'todos' and 'server'; 4: the to-dos source became a rule
+// Rules (Settings → Rules): watch a folder for new folders, new files, or a "## Heading" section in a file in each folder.
+// A rule's cards have keys "r:<rule id>:…". seen: what was in the folder when the rule was made, never a card.
+let rules = [];
+const newRule = (o = {}) => ({ id: 'r' + Date.now(), kind: 'folders', folder: '', file: 'TODO.md', heading: srcConf.heading || 'Me',
+  area: Object.keys(onAreas())[0], leave: 'gone', on: true, seen: [], ...o });
+const rulePrefix = r => 'r:' + r.id + ':';
+const ruleOf = i => i.key?.startsWith('r:') ? rules.find(r => i.key.startsWith(rulePrefix(r))) : null;
+const live = i => (ruleOf(i)?.on ?? sources[sourceOf(i)]?.on) !== false; // a rule or source turned off hides its cards
 let sources = Object.fromEntries(SOURCES.map(s => [s.k, { on: true, area: s.area }]));
 let checkMode = 'hour'; // check sources: 'open' (on open and focus), 'hour' (that, and every hour), 'hand' (Check now only)
 const applyLook = () => Object.assign(document.body.dataset, look);
@@ -402,8 +436,8 @@ const daysLeft = i => i.due ? Math.round((new Date(i.due) - new Date(new Date().
 const zoneOf = i => i.zone && ZONES.some(z => z.id === i.zone) ? i.zone
   : (daysLeft(i) !== null && ZONES.find(z => z.days !== null && daysLeft(i) <= z.days)?.id) || null;
 // The project a to-do comes from (its key starts with it), shown on the card: CODE / GRO / DECIDE
-const project = i => i.project ?? (sourceOf(i) === 'todos' ? i.key.split(':')[0] : '');
-const sourceOf = i => i.key ? (SOURCES.find(s => s.prefix && i.key.startsWith(s.prefix))?.k ?? 'todos') : null;
+const project = i => i.project ?? '';
+const sourceOf = i => i.key ? (i.key.startsWith('r:') ? 'rule' : SOURCES.find(s => i.key.startsWith(s.prefix))?.k ?? null) : null;
 const ACTIONS = ['Listen', 'Decide', 'Try', 'Do', 'Read'];
 // A task: { id, t: title, a: area, act: action, zone: zone id or null (= Inbox), src: '' for your own, notes, done, doneAt }
 let items = [], nextId = 1;
@@ -421,7 +455,7 @@ let loaded = false; // never save before a good load, or a failed load would ove
 // errors show in the top layer (a popover), so they're seen even over the task box
 const showErr = m => { const e = document.getElementById('err'); e.textContent = m; m ? e.showPopover?.() : e.hidePopover?.(); };
 const dataJSON = () => JSON.stringify({ tasks: items, nextId, theme, pal, doneMode, doneDays, autostart, notify,
-  areas: areaList, zones: ZONES, inboxName, look, sources, checkMode, folds, srcConf, version: DATA_VERSION });
+  areas: areaList, zones: ZONES, inboxName, look, sources, rules, checkMode, folds, srcConf, version: DATA_VERSION });
 const save = () => loaded && view !== 'start' && store.save(dataJSON()) // nothing is saved until the start screen is done
   .then(() => showErr(''), e => showErr('Could not save: ' + e));
 
@@ -430,7 +464,7 @@ const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&
 // today as YYYY-MM-DD in local time (toISOString alone would be UTC)
 const isoDay = (d = new Date()) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const snoozed = i => !i.done && i.until && i.until > isoDay();
-const shown = i => !i.done && !snoozed(i) && sources[sourceOf(i)]?.on !== false && (act === 'All' || i.act === act) && (!area || i.a === area);
+const shown = i => !i.done && !snoozed(i) && live(i) && (act === 'All' || i.act === act) && (!area || i.a === area);
 const MINUTES = { '5 min': 5, '30 min': 30, '2 h': 120 };
 const SORTS = {
   'My order': null,
@@ -467,7 +501,7 @@ const dueBadge = i => { if (snoozed(i)) return ` · back ${new Date(i.until).toL
   return ` · <b class="due${d < 0 ? ' late' : ''}">due ${when}</b>`; };
 
 function side() {
-  const open = items.filter(i => !i.done && sources[sourceOf(i)]?.on !== false); // hidden sources don't count
+  const open = items.filter(i => !i.done && live(i)); // hidden sources don't count
   const n = a => open.filter(i => i.a === a).length;
   document.getElementById('side').innerHTML = `
     <div class="logo"><i></i>Plate</div>
@@ -617,7 +651,7 @@ function startScreen() {
     <h3>2 · Sources: what Plate checks for you</h3>
     <p>Plate looked around this computer. What it found is ticked; turn on the rest if you use them, and fill them in under
       Settings → Sources.</p>
-    <div class="srcpick">${SOURCES.map(s => `<button class="choice row${on[s.k] ? ' on' : ''}" data-start-src="${s.k}">
+    <div class="srcpick">${[{ k: 'todos', name: 'Your to-dos in projects' }, ...SOURCES].map(s => `<button class="choice row${on[s.k] ? ' on' : ''}" data-start-src="${s.k}">
       <span class="bx">${on[s.k] ? '✓' : ''}</span><b>${s.name}</b><small class="${notes[s.k].startsWith('Found') ? 'found' : ''}">${notes[s.k]}</small></button>`).join('')}</div>
     <div class="go"><span class="muted">${Object.values(areas).filter(Boolean).length} areas · ${Object.values(on).filter(Boolean).length} sources</span>
       <button class="add" data-start-go>Start with these</button></div></div>`;
@@ -625,6 +659,7 @@ function startScreen() {
 function startGo() { // apply the choices and go to the board
   const { areas, sources: on, found } = startPick;
   areaList = AREA_CATALOG.map(a => ({ id: a.id, name: a.name, on: !!areas[a.id] }));
+  if (on.todos) rules = [newRule({ id: 'todos', kind: 'section', folder: found.repos || '', area: areas.code ? 'code' : 'own' })];
   for (const s of SOURCES) {
     const area = START_SOURCE_AREA[s.k];
     sources[s.k] = { on: !!on[s.k], area: areas[area] ? area : 'own' };
@@ -648,11 +683,20 @@ function useData(d) {
   look = { ...look, ...d.look }; folds = { ...folds, ...d.folds };
   for (const k in sources) sources[k] = { ...sources[k], ...d.sources?.[k] };
   srcConf = { ...srcConf, ...d.srcConf };
+  rules = d.rules ?? rules;
   if (!d.version || d.version < 3) { // version 2 called two sources 'pierre' and 'boxer'
     for (const [o, n] of [['pierre', 'todos'], ['boxer', 'server']]) if (d.sources?.[o]) sources[n] = { ...sources[n], ...d.sources[o] };
     if (d.srcConf?.boxerHost) srcConf.serverHost = d.srcConf.boxerHost;
     delete srcConf.boxerHost;
     items.forEach(i => { if (i.key?.startsWith('boxer:')) i.key = 'server:' + i.key.slice(6); });
+  }
+  if (!d.rules && (d.version ?? 0) < 4) { // the to-dos source becomes the first rule; its cards keep their place and history
+    const t = d.sources?.todos ?? d.sources?.pierre ?? {};
+    const r = newRule({ id: 'todos', kind: 'section', folder: srcConf.repos, heading: srcConf.heading, area: t.area ?? 'code', on: t.on ?? true });
+    rules = [r];
+    for (const i of items) if (i.key && !SOURCES.some(s => i.key.startsWith(s.prefix))) {
+      i.project ??= i.key.split(':')[0]; i.key = rulePrefix(r) + i.key;
+    }
   }
 }
 
@@ -689,9 +733,11 @@ f('cancel').addEventListener('click', () => dlg.close());
 // Click outside the box closes it, like Cancel. Only when the press
 // also started outside, so selecting text inside and letting go outside doesn't close it.
 let downOutside = false;
-const outside = e => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-dlg.addEventListener('pointerdown', e => { downOutside = outside(e); });
-dlg.addEventListener('click', e => { if (downOutside && outside(e)) dlg.close(); downOutside = false; });
+const outside = (d, e) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+for (const d of document.querySelectorAll('dialog')) {
+  d.addEventListener('pointerdown', e => { downOutside = outside(d, e); });
+  d.addEventListener('click', e => { if (downOutside && outside(d, e)) d.close(); downOutside = false; });
+}
 
 /* steps: a small checklist inside a task, edited in the task box */
 let draftSteps = [], draftPic = '';
@@ -786,6 +832,11 @@ function settings() {
         <span class="muted">due within</span><input type="number" class="days" min="0" max="365" data-zone-days="${z.id}" value="${z.days ?? ''}" placeholder="–"><span class="muted">days</span>
         ${ctl('zone', z.id, n, ZONES.length)}</div>`).join('')}
       <div class="row"><button class="addrow" data-add="zone">+ Add zone</button></div></div></section>
+    <section id="set-rules"><h3>Rules<small>Plate watches a folder and makes a card of what turns up. Only what comes after you make a rule counts;
+      a section rule shows every open line under its heading.</small></h3><div>
+      ${rules.map(r => `<div class="row edit rule${r.on ? '' : ' off'}">${onOff(r.id, r.on, 'rule-on')}
+        <span class="what">${esc(ruleText(r))}</span><button class="addrow" data-rule-edit="${r.id}">Edit</button></div>`).join('')}
+      <div class="row"><button class="addrow" data-add="rule">+ Add rule</button></div></div></section>
     <section><h3>Sources<small>Where automatic tasks come from, and which area they go to. Off hides their tasks.</small></h3><div>
       ${SOURCES.map(({ k, name, fields }) =>
         `<div class="src${sources[k].on ? '' : ' off'}"><div class="row edit"><label>${name}</label>${onOff(k, sources[k].on, 'src')}
@@ -904,7 +955,8 @@ document.addEventListener('click', e => {
     }
     i.done = !i.done; i.doneAt = i.done ? Date.now() : null;
     // a repo card ticks its line in that TODO.md too ("- [x]"), so agents see it's done; unticking puts "[ ]" back
-    if (sourceOf(i) === 'todos' && i.open) api?.TickTodo(srcConf, i.open, i.key, i.done).catch(e => showErr('Could not tick the line in ' + i.src + ': ' + e));
+    const r = ruleOf(i);
+    if (r?.kind === 'section' && i.open) api?.TickTodo({ ...srcConf, repos: r.folder, heading: r.heading, todoFile: r.file }, i.open, i.key.slice(rulePrefix(r).length), i.done).catch(e => showErr('Could not tick the line in ' + i.src + ': ' + e));
   }
   if ('themeToggle' in d) { theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; applyTheme(); }
   if (d.settheme) { theme = d.settheme; applyTheme(); }
@@ -921,6 +973,9 @@ document.addEventListener('click', e => {
   if (d.set) { look[d.set] = d.val; applyLook(); }
   if (d.src) { sources[d.src].on = d.val === '1'; if (sources[d.src].on) syncSources(); }
   if (d.mode) checkMode = d.val;
+  if (d.ruleOn) { const r = rules.find(r => r.id === d.ruleOn); r.on = d.val === '1'; if (r.on) syncSources(); }
+  if (d.add === 'rule') return openRule(null);
+  if (d.ruleEdit) return openRule(rules.find(r => r.id === d.ruleEdit));
   if ('export' in d) { exportData(); return; }
   if ('import' in d) { if (armed !== 'import') { armed = 'import'; return render(); } armed = ''; importData(); return; } // first click arms
   if ('checknow' in d && !checking) { // the button shows it's working, then "Checked" for two seconds
@@ -985,9 +1040,9 @@ document.addEventListener('change', e => {
 const guessAct = t => /\b(listen|hear)/i.test(t) ? 'Listen' : /\b(try|test|check)/i.test(t) ? 'Try'
   : /\bread\b/i.test(t) ? 'Read' : /\b(decide|choose|pick)|\?/i.test(t) ? 'Decide' : 'Do';
 const isListen = k => k.startsWith('listen:');
-function merge(mine, found) { // mine(key): does a task belong to this source. Returns { changed, added }.
+function merge(mine, found, keepGone) { // mine(key): does a task belong to this source. Returns { changed, added }.
   const keys = new Set(found.map(f => f.key)), n = items.length, added = [];
-  items = items.filter(i => !i.key || !mine(i.key) || keys.has(i.key) || i.done); // done ones stay, for the Done list and history
+  items = items.filter(i => !i.key || !mine(i.key) || keys.has(i.key) || i.done || keepGone); // done ones stay, for the Done list and history
   const have = new Set(items.map(i => i.key));
   for (const i of items) { // keeps links and automatic pictures current
     const f = found.find(f => f.key === i.key);
@@ -1000,24 +1055,72 @@ function merge(mine, found) { // mine(key): does a task belong to this source. R
   }
   return { changed: items.length !== n || added.length > 0, added };
 }
+/* the rule box: Settings → Rules → Edit or + Add rule */
+const rdlg = document.getElementById('rdlg'), rf = id => document.getElementById('r-' + id);
+const KINDS = { folders: 'New folders', files: 'New files', section: 'A section in a file' };
+const ruleText = r => r.kind === 'section' ? `“${r.heading}” in ${r.file} in each folder of ${r.folder || '…'}` : `${KINDS[r.kind]} in ${r.folder || '…'}`;
+let ruleEditing = null;
+function openRule(r) {
+  ruleEditing = r;
+  const d = r ?? newRule();
+  rf('h').textContent = r ? 'Edit rule' : 'New rule';
+  rf('a').innerHTML = Object.entries(onAreas()).map(([k, a]) => `<option value="${k}">${esc(a.name)}</option>`).join('');
+  rf('act').innerHTML = '<option value="">Guess</option>' + ACTIONS.map(a => `<option>${a}</option>`).join('');
+  rf('z').innerHTML = `<option value="">${esc(inboxName)}</option>` + ZONES.map(z => `<option value="${z.id}">${esc(z.name)}</option>`).join('');
+  Object.entries({ kind: d.kind, a: d.area, act: d.act ?? '', folder: d.folder, file: d.file, head: d.heading, z: d.zone ?? '', due: d.dueDays ?? '', leave: d.leave })
+    .forEach(([k, v]) => { rf(k).value = v; });
+  rf('del').hidden = !r; rf('del').classList.remove('armed'); rf('del').textContent = 'Remove';
+  kindShown(); rdlg.showModal();
+}
+const kindShown = () => { const sec = rf('kind').value === 'section'; rf('sec').hidden = !sec; rf('folder-l').textContent = sec ? 'In each folder in' : 'In'; };
+rf('kind').addEventListener('change', kindShown);
+rf('cancel').addEventListener('click', () => rdlg.close());
+rdlg.addEventListener('click', async e => { // the desktop's own browse window; a file is only its name (read in each folder)
+  const what = e.target.dataset.rbrowse;
+  if (!what || !api) return;
+  const p = what === 'folder' ? await api.PickFolder(rf('folder').value) : await api.PickFile(rf('folder').value);
+  if (p) rf(what).value = what === 'folder' ? p : p.split('/').pop();
+});
+rf('del').addEventListener('click', () => {
+  if (!rf('del').classList.contains('armed')) { rf('del').classList.add('armed'); rf('del').textContent = 'Sure?'; return; }
+  items = items.filter(i => i.done || ruleOf(i) !== ruleEditing); // its open cards go with it
+  rules = rules.filter(r => r !== ruleEditing);
+  rdlg.close(); render();
+});
+rdlg.querySelector('form').addEventListener('submit', async () => {
+  const r = ruleEditing ?? newRule(), was = { folder: r.folder, kind: r.kind };
+  const due = rf('due').value;
+  Object.assign(r, { kind: rf('kind').value, area: rf('a').value, act: rf('act').value, folder: rf('folder').value.trim(),
+    file: rf('file').value.trim() || 'TODO.md', heading: rf('head').value.trim(), zone: rf('z').value || null,
+    dueDays: due === '' ? null : Math.max(0, Math.round(+due)), leave: rf('leave').value });
+  if (!ruleEditing) rules.push(r);
+  items.forEach(i => { if (ruleOf(i) === r && !i.done) i.a = r.area; });
+  // a new folder or kind: what's in the folder now is the starting point, only what comes later is a card
+  if (!ruleEditing || r.folder !== was.folder || r.kind !== was.kind) r.seen = api ? await api.Entries(r.folder) : [];
+  render(); syncSources();
+});
+const inDays = n => { const t = new Date(); t.setDate(t.getDate() + n); return t.toLocaleDateString('sv-SE'); }; // YYYY-MM-DD, local
 let audioBase = '';
 async function syncSources() {
-  if (!api?.ProjectTodos || drag) return;
+  if (!api?.Watch || drag) return;
   try {
     audioBase ||= await api.AudioBase();
     const none = { changed: false, added: [] };
-    const p = sources.todos.on ? await api.ProjectTodos(srcConf) : null;
-    const r1 = p ? merge(k => sourceOf({ key: k }) === 'todos', p.map(f => ({ key: f.key, t: f.title, notes: f.notes, project: f.project,
-      a: sources.todos.area, act: guessAct(f.text), src: f.project + '/TODO.md', open: f.path, autoPic: f.autoPic }))) : none;
+    const fromRules = [];
+    for (const r of rules.filter(r => r.on && r.folder)) {
+      const res = await api.Watch(r), pre = rulePrefix(r);
+      if (res.ok) fromRules.push(merge(k => k.startsWith(pre), res.items.map(f => ({ ...f, key: pre + f.key, a: r.area,
+        act: r.act || guessAct(f.t + ' ' + f.notes), zone: r.zone ?? null, ...(r.dueDays != null && { due: inDays(r.dueDays) }) })), r.leave === 'ticked'));
+    }
     const m = sources.listen.on ? await api.Mixdowns(srcConf) : null;
     const r2 = m?.mounted ? merge(isListen, m.items.map(f => ({ key: f.key, t: f.song, a: sources.listen.area, act: 'Listen',
       src: 'music drive', audio: f.audio, notes: f.file, open: f.open, autoPic: f.autoPic }))) : none;
     const rest = [];
     for (const s of SOURCES.filter(s => s.call && sources[s.k].on)) { // websites, photos, wiki: same shape from Go
       const res = await api[s.call](srcConf);
-      if (res.ok) rest.push(merge(k => k.startsWith(s.prefix), res.items.map(f => ({ ...f, a: sources[s.k].area }))));
+      if (res.ok) rest.push(merge(k => k.startsWith(s.prefix), res.items.map(f => ({ ...f, act: f.act || guessAct(f.t), a: sources[s.k].area }))));
     }
-    const all = [r1, r2, ...rest];
+    const all = [...fromRules, r2, ...rest];
     if (all.some(r => r.changed)) render();
     const added = all.flatMap(r => r.added);
     if (notify && added.length) api.Notify(added.length === 1 ? `${added[0].act}: ${added[0].t}` : `${added.length} new tasks on your plate`,

@@ -13,6 +13,7 @@ import (
 type SourceConfig struct {
 	Repos         string `json:"repos"`         // folder that holds your projects, e.g. ~/dev (each with a TODO.md)
 	Heading       string `json:"heading"`       // the heading in those TODO.md files: "## <Heading>"
+	TodoFile      string `json:"todoFile"`      // the file to read in each project, "" means TODO.md
 	Music         string `json:"music"`         // music folder: a full path, or a drive or folder name to look for
 	MixdownFolder string `json:"mixdownFolder"` // a folder of mixdowns named after their songs, inside the music folder
 	SkipFolder    string `json:"skipFolder"`    // a folder in the music folder to leave out (old projects)

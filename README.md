@@ -11,9 +11,11 @@ zones like Today and This week above a grid of cards coloured by area.
 - **Your own tasks**, each with an area (Home, Work, Music…), an action (Listen, Decide, Try, Do, Read), notes, a
   due date, steps, links, a picture, a time estimate and a repeat. Drag them into zones and into any order; cards
   glide when they move. Zones can pull in tasks that are due soon.
+- **Rules** (Settings → Rules): watch a folder for new folders, new files, or a section in a file, and make a card of
+  what turns up after you made the rule. Each rule sets the area, action, zone, a due date and when its cards leave.
+  - **Your to-dos in projects** is a rule: lines under `## <your name>` in each project's `TODO.md`. Ticking the card
+    ticks the line (`- [x]`). Made for coding agents: see below.
 - **Tasks that find themselves** (each is optional, set up under Settings → Sources):
-  - **Your to-dos in projects:** lines under `## <your name>` in each project's `TODO.md`. Ticking the card ticks
-    the line (`- [x]`). Made for coding agents: see below.
   - **Unheard mixdowns:** the newest mixdown of each song in your music folder, playable on the card; a new render
     comes back.
   - **Unedited photos:** photo shoots (folders named with a year) with no "… Edited" folder yet.
@@ -44,7 +46,7 @@ Everything else is in Settings.
 If you build things with Claude Code, Codex, Gemini CLI, Antigravity, Cursor or another coding agent, the agent
 often ends up waiting on you: a decision, a test only you can do, an OK. Tell it to write those down where Plate
 looks. Put this in your `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` (use your own name: Plate's heading is your first
-name, or what you set in Settings → Sources):
+name, or what you set in its rule under Settings → Rules):
 
 ```markdown
 Things only I can do (decide, test, listen, give an OK) go under `## Alex` in this project's TODO.md,
@@ -84,7 +86,7 @@ your app menu (`~/.local/bin/plate`, `plate.desktop`, an icon). Run it again to 
 - Plate only reads the folders, sites and services you point it to. The one change it makes outside its own data
   is ticking a line in a project's `TODO.md` when you tick that card.
 - The app is Go ([Wails](https://wails.io)) around one web page (`frontend/index.html`, plain HTML, CSS and
-  JavaScript, no build step). Each source is a Go file: `todos.go`, `listen.go`, `sources.go`, `server.go`,
+  JavaScript, no build step). Each source is a Go file: `rules.go`, `todos.go`, `listen.go`, `sources.go`, `server.go`,
   `homeassistant.go`.
 
 ## Contributing
