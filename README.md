@@ -1,6 +1,6 @@
 # Plate
 
-A partly automated to-do board for what waits on **you**. Tell Plate where to look (a folder, your projects, your
+A partly automated to-do board. Tell Plate where to look (a folder, your projects, your
 music, your websites, your home server) and it makes the cards by itself: a new shoot to edit, a new mixdown to hear,
 a site that's down. When the thing is done, the card goes away on its own. Your own tasks sit next to them on one
 board: zones like Today and This week above a grid of cards coloured by area.
