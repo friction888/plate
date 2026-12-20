@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -39,4 +40,18 @@ func TestSaveAtTheSameTime(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestTakeInbox(t *testing.T) {
+	a := &App{path: filepath.Join(t.TempDir(), "plate.json")}
+	if got := a.TakeInbox(); len(got) != 0 {
+		t.Fatalf("no inbox: %q", got)
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(a.path), "inbox.md"), []byte("# from Claude\n- Call the printer — about the posters\n\n- [ ] Buy strings\n"), 0o644)
+	if got := a.TakeInbox(); len(got) != 2 || got[0] != "Call the printer — about the posters" || got[1] != "Buy strings" {
+		t.Fatalf("got %q", got)
+	}
+	if got := a.TakeInbox(); len(got) != 0 {
+		t.Fatalf("taken twice: %q", got)
+	}
 }

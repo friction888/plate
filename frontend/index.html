@@ -132,9 +132,13 @@
   .meta .open { cursor: pointer; } .meta .open:hover { color: var(--mid); text-decoration: underline; } /* quiet on purpose */
   .small .thumb { aspect-ratio: auto; min-height: 54px; gap: 4px; }
   .small .thumb .big, .small .thumb .big.long { font-size: 14px; letter-spacing: 0; -webkit-line-clamp: 2; }
-  .small .meta:not(:has(.t)) { display: none; }
+  .small .meta:not(:has(.t, .csteps, .open)) { display: none; }
   .small .meta { padding-top: 7px; font-size: 13px; }
-  .small .meta .src { display: none; }
+  .small .meta .src:empty { display: none; }
+  .csteps { display: flex; flex-direction: column; gap: 3px; font-size: 13px; margin: 2px 0; }
+  .csteps label { display: flex; gap: 7px; align-items: flex-start; cursor: pointer; }
+  .csteps input { accent-color: var(--ink); margin: 3px 0 0; flex: none; }
+  .csteps .done span { text-decoration: line-through; color: var(--soft); }
 
   /* Settings → Look */
   body { --card-min: 250px; --small-min: 150px; }
@@ -283,7 +287,7 @@
     background-size: 5px 5px; background-repeat: no-repeat; }
   dialog option { background: var(--panel); color: var(--ink); }
   dialog .pair { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-  dialog .pair.two { grid-template-columns: 1fr 1fr; } dialog .pair[hidden] { display: none; }
+  dialog label.check { display: inline-block; margin-right: 8px; } dialog input[type=checkbox] { width: auto; }
   dialog .browse { display: flex; gap: 8px; } dialog .browse button { flex: none; padding: 0 12px; border-radius: 10px; background: var(--chip); color: var(--ink); }
   .rule .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog .btns { display: flex; gap: 8px; margin-top: 20px; }
@@ -298,7 +302,7 @@
 <main id="main"></main>
 <div id="err" popover="manual"></div>
 <div id="menu" popover="manual"></div>
-<dialog id="dlg"><form method="dialog">
+<dialog id="dlg"><form method="dialog" novalidate>
   <h2 id="dlg-h">New task</h2>
   <label for="f-t">Title</label><input id="f-t" required autocomplete="off">
   <div class="pair">
@@ -307,8 +311,8 @@
     <div><label for="f-z">Zone</label><select id="f-z"></select></div>
   </div>
   <div class="pair">
-    <div><label for="f-due">Due</label><input id="f-due" type="date"></div>
-    <div><label for="f-until">Hidden until</label><input id="f-until" type="date"></div>
+    <div><label for="f-due">Due</label><div class="browse"><input id="f-due" type="date"><button type="button" data-clear="due" title="No due date">×</button></div></div>
+    <div><label for="f-until">Hidden until</label><div class="browse"><input id="f-until" type="date"><button type="button" data-clear="until" title="Not hidden">×</button></div></div>
     <div><label for="f-est">Time</label><select id="f-est"><option value="">–</option><option>5 min</option><option>30 min</option><option>2 h</option></select></div>
   </div>
   <div class="pair">
@@ -329,23 +333,17 @@
 <dialog id="rdlg"><form method="dialog">
   <h2 id="r-h">New rule</h2>
   <div class="pair">
-    <div><label for="r-kind">Watch for</label><select id="r-kind"><option value="folders">New folders</option>
-      <option value="files">New files</option><option value="section">A section in a file</option></select></div>
+    <div><label for="r-kind">Watch for</label><select id="r-kind"></select></div>
     <div><label for="r-a">Area</label><select id="r-a"></select></div>
     <div><label for="r-act">Action</label><select id="r-act"></select></div>
   </div>
-  <label for="r-folder" id="r-folder-l">In</label>
-  <div class="browse"><input id="r-folder" placeholder="~/Pictures" spellcheck="false" required><button type="button" data-rbrowse="folder">Browse…</button></div>
-  <div class="pair two" id="r-sec">
-    <div><label for="r-file">File in each folder</label>
-      <div class="browse"><input id="r-file" placeholder="TODO.md" spellcheck="false"><button type="button" data-rbrowse="file">Browse…</button></div></div>
-    <div><label for="r-head">Lines under the heading</label><input id="r-head" placeholder="Me" spellcheck="false"></div>
-  </div>
+  <div id="r-fields"></div>
   <div class="pair">
     <div><label for="r-z">Zone</label><select id="r-z"></select></div>
     <div><label for="r-due">Due after … days</label><input id="r-due" type="number" min="0" max="365" placeholder="–"></div>
     <div><label for="r-leave">A card leaves</label><select id="r-leave"><option value="gone">Ticked or gone</option><option value="ticked">Only ticked</option></select></div>
   </div>
+  <label for="r-with">Open cards with</label><select id="r-with"></select>
   <div class="btns"><button type="button" class="del" id="r-del">Remove</button>
     <button type="button" id="r-cancel">Cancel</button><button class="save">Save</button></div>
 </form></dialog>
@@ -402,33 +400,49 @@ applyPal();
 let ZONES = [{ id: 'today', name: 'Today', days: null }, { id: 'week', name: 'This week', days: 7 }]; // days: the zone's rule
 let inboxName = 'Inbox';
 let look = { size: 'm', colour: 'card', show: 'both', autopic: 'on' };   // card size, how the area colour shows, what cards show
-// Automatic sources. A task's source is known from the start of its key; project to-dos have no prefix.
-// fields: what each source needs (Settings → Sources), as [setting, label, placeholder, kind]
-const SOURCES = [
-  { k: 'listen', name: 'Unheard mixdowns', area: 'music', prefix: 'listen:',
-    fields: [['music', 'Music folder or drive', 'Music'], ['mixdownFolder', 'Mixdowns folder', 'Mixdowns'], ['skipFolder', 'Leave out folder', 'Old']] },
-  { k: 'sites', name: 'Websites down', area: 'web', prefix: 'site:', call: 'Sites', fields: [['sites', 'Websites, one per line', 'example.com', 'area']] },
-  { k: 'photos', name: 'Unedited photos', area: 'photo', prefix: 'photo:', call: 'Photos',
-    fields: [['photos', 'Photo folder or drive', 'Pictures'], ['editedWords', 'Edited folders end with', 'Edited']] },
-  { k: 'wiki', name: 'Yesterday in a notes folder', area: 'own', prefix: 'wiki:', call: 'WikiDigest', fields: [['wiki', 'Folder (a git repo)', '~/notes']] },
-  { k: 'server', name: 'Home server', area: 'server', prefix: 'server:', call: 'Server',
-    fields: [['serverHost', 'SSH login (key, no password)', 'me@server'], ['diskNames', 'Disk names', 'sdc1=Data, sdd1=Backup']] },
-  { k: 'ha', name: 'Home Assistant', area: 'server', prefix: 'ha:', call: 'HomeAssistant',
-    fields: [['haUrl', 'Address', 'http://homeassistant.local:8123'], ['haToken', 'Token (Profile → Security)', '', 'password'], ['haFromClaude', "Use Claude Code's connection", '', 'check']] },
-];
+// Rule kinds (Settings → Rules). fields: what each kind needs, as [setting, label, placeholder, input]: 'folder' gets a
+// Browse button, 'file' one that keeps only the name, 'area' is several lines, 'check' a tick box, 'select:v=Label,…' a list.
+// An optional fifth part shows the field only when it says so. fresh: only what turns up after the rule is made becomes a card.
+const KINDS = {
+  folders: { name: 'New folders', fresh: true, fields: [['folder', 'In', '~/Pictures', 'folder']] },
+  files: { name: 'New files', fresh: true, fields: [['folder', 'In', '~/Downloads', 'folder']] },
+  section: { name: 'A section in a file', fields: [['folder', 'In each folder in', '~/dev', 'folder'], ['file', 'File', 'TODO.md', 'file'],
+    ['heading', 'Lines under the heading', 'Me']] },
+  newest: { name: 'Newest file in each folder', fresh: true, fields: [['folder', 'In each folder in (a folder or a drive name)', 'Music', 'folder'],
+    ['type', 'File type', '', 'select:audio=Audio (plays on the card),pictures=Pictures,pdf=PDF,=Any file'],
+    ['mixdownFolder', 'A folder whose files count for the folder they’re named after', 'Mixdowns'], ['skipFolder', 'Leave out folder', 'Old']] },
+  undone: { name: 'Folders not done yet', fields: [['folder', 'In (a folder or a drive name)', 'Pictures', 'folder'],
+    ['doneHow', 'A folder is done when', '', 'select:twin=A folder next to it has its name plus a word,inside=It has a folder inside named one of the words,elsewhere=A folder with its name is in another place'],
+    ['editedWords', 'The words (a comma between)', 'Edited, Redigerade', '', d => d.doneHow !== 'elsewhere'],
+    ['doneIn', 'The other place', '~/Exports', 'folder', d => d.doneHow === 'elsewhere']] },
+  wiki: { name: 'Yesterday’s changes in a git folder', fields: [['folder', 'Folder (a git repo)', '~/notes', 'folder']] },
+  sites: { name: 'Websites down', fields: [['sites', 'Websites, one per line', 'example.com', 'area']] },
+  server: { name: 'Home server', fields: [['serverHost', 'SSH login (key, no password)', 'me@server'], ['diskNames', 'Disk names', 'sdc1=Data, sdd1=Backup']] },
+  ha: { name: 'Home Assistant', fields: [['haUrl', 'Address', 'http://homeassistant.local:8123'], ['haToken', 'Token (Profile → Security)', '', 'password'],
+    ['haFromClaude', "Use Claude Code's connection", '', 'check']] },
+};
+const ready = r => !!(r[KINDS[r.kind].fields[0][0]] || r.haFromClaude); // its main field is filled in
+// The sources Plate had before rules, and the rule each became: [kind, old key prefix, area, its settings from srcConf].
+const OLD_SOURCES = {
+  listen: ['newest', 'listen:', 'music', c => ({ folder: c.music, mixdownFolder: c.mixdownFolder, skipFolder: c.skipFolder, type: 'audio', act: 'Listen' })],
+  sites: ['sites', 'site:', 'web', c => ({ sites: c.sites })],
+  photos: ['undone', 'photo:', 'photo', c => ({ folder: c.photos, editedWords: c.editedWords, doneHow: 'twin' })],
+  wiki: ['wiki', 'wiki:', 'own', c => ({ folder: c.wiki })],
+  server: ['server', 'server:', 'server', c => ({ serverHost: c.serverHost, diskNames: c.diskNames })],
+  ha: ['ha', 'ha:', 'server', c => ({ haUrl: c.haUrl, haToken: c.haToken, haFromClaude: c.haFromClaude })],
+};
 // What each source looks for. New users start empty (the heading gets their first name from Go).
 let srcConf = { repos: '', heading: '', music: '', mixdownFolder: '', skipFolder: '', photos: '', editedWords: 'Edited', sites: '',
   wiki: '', serverHost: '', diskNames: '', haUrl: '', haToken: '', haFromClaude: false };
-const DATA_VERSION = 4; // 3: sources 'pierre' and 'boxer' renamed 'todos' and 'server'; 4: the to-dos source became a rule
-// Rules (Settings → Rules): watch a folder for new folders, new files, or a "## Heading" section in a file in each folder.
-// A rule's cards have keys "r:<rule id>:…". seen: what was in the folder when the rule was made, never a card.
+const DATA_VERSION = 6; // 3: sources 'pierre' and 'boxer' renamed 'todos' and 'server'; 4: the to-dos source became a rule; 5: every source did; 6: photos became 'folders not done yet'
+// Rules (Settings → Rules): what Plate watches, of a kind in KINDS. A rule's cards have keys "r:<rule id>:…".
+// seen: the keys found when a fresh rule was made, never a card.
 let rules = [];
-const newRule = (o = {}) => ({ id: 'r' + Date.now(), kind: 'folders', folder: '', file: 'TODO.md', heading: srcConf.heading || 'Me',
-  area: Object.keys(onAreas())[0], leave: 'gone', on: true, seen: [], ...o });
+const newRule = (o = {}) => ({ id: 'r' + Date.now(), kind: 'folders', folder: '', file: 'TODO.md', heading: srcConf.heading || 'Me', type: 'audio',
+  editedWords: 'Edited', doneHow: 'twin', openWith: '', area: Object.keys(onAreas())[0], act: '', zone: null, dueDays: null, leave: 'gone', on: true, seen: [], ...o });
 const rulePrefix = r => 'r:' + r.id + ':';
 const ruleOf = i => i.key?.startsWith('r:') ? rules.find(r => i.key.startsWith(rulePrefix(r))) : null;
-const live = i => (ruleOf(i)?.on ?? sources[sourceOf(i)]?.on) !== false; // a rule or source turned off hides its cards
-let sources = Object.fromEntries(SOURCES.map(s => [s.k, { on: true, area: s.area }]));
+const live = i => ruleOf(i)?.on !== false; // a rule turned off hides its cards
 let checkMode = 'hour'; // check sources: 'open' (on open and focus), 'hour' (that, and every hour), 'hand' (Check now only)
 const applyLook = () => Object.assign(document.body.dataset, look);
 // A task's zone: where you put it, else the first zone whose rule ("due within N days") it meets, else the Inbox.
@@ -437,8 +451,7 @@ const zoneOf = i => i.zone && ZONES.some(z => z.id === i.zone) ? i.zone
   : (daysLeft(i) !== null && ZONES.find(z => z.days !== null && daysLeft(i) <= z.days)?.id) || null;
 // The project a to-do comes from (its key starts with it), shown on the card: CODE / GRO / DECIDE
 const project = i => i.project ?? '';
-const sourceOf = i => i.key ? (i.key.startsWith('r:') ? 'rule' : SOURCES.find(s => i.key.startsWith(s.prefix))?.k ?? null) : null;
-const ACTIONS = ['Listen', 'Decide', 'Try', 'Do', 'Read'];
+const ACTIONS = ['Listen', 'Decide', 'Try', 'Do', 'Read', 'Write'];
 // A task: { id, t: title, a: area, act: action, zone: zone id or null (= Inbox), src: '' for your own, notes, done, doneAt }
 let items = [], nextId = 1;
 
@@ -455,7 +468,7 @@ let loaded = false; // never save before a good load, or a failed load would ove
 // errors show in the top layer (a popover), so they're seen even over the task box
 const showErr = m => { const e = document.getElementById('err'); e.textContent = m; m ? e.showPopover?.() : e.hidePopover?.(); };
 const dataJSON = () => JSON.stringify({ tasks: items, nextId, theme, pal, doneMode, doneDays, autostart, notify,
-  areas: areaList, zones: ZONES, inboxName, look, sources, rules, checkMode, folds, srcConf, version: DATA_VERSION });
+  areas: areaList, zones: ZONES, inboxName, look, rules, checkMode, folds, srcConf, version: DATA_VERSION });
 const save = () => loaded && view !== 'start' && store.save(dataJSON()) // nothing is saved until the start screen is done
   .then(() => showErr(''), e => showErr('Could not save: ' + e));
 
@@ -481,8 +494,13 @@ const card = (i, small) => `<div class="card${i.done ? ' done' : ''}${small ? ' 
   <div class="thumb${picClass(i)}" style="--c:${A(i.a).c};color:${ink(A(i.a).c)}${picOf(i) ? `;--pic:url('${audioBase}/picture/${encodeURIComponent(picOf(i))}')` : ''}"><span class="act">${[A(i.a).name, project(i), i.act].filter(Boolean).map(esc).join(' / ')}</span>
     ${picClass(i) === ' icon' ? `<img class="logo" src="${audioBase}/picture/${encodeURIComponent(picOf(i))}" alt="">` : ''}<span class="big${i.t.length > 28 ? ' long' : ''}" title="${esc(i.t)}">${esc(i.t)}</span>${i.audio ? `<button class="play" data-play="${i.id}" title="Play">${playIcon(i.id)}</button><i class="seek" data-seek="${i.id}" title="Click to jump"><i class="prog"></i></i>` : ''}</div>
   <button class="tick" data-tick="${i.id}" title="${i.done ? 'Not done' : 'Done'}" style="color:${ink(A(i.a).c)}">${i.done ? '✓' : ''}</button>
-  <div class="meta">${i.notes ? `<div class="t" title="${esc(i.notes)}">${esc(i.notes)}</div>` : ''}<div class="src mono">${i.src ? (i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">↻ ${esc(i.src)} ↗</span>` : '↻ ' + esc(i.src))
+  <div class="meta">${i.notes ? `<div class="t" title="${esc(i.notes)}">${esc(i.notes)}</div>` : ''}${stepList(i)}<div class="src mono">${small ? openLink(i) : i.src ? (i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">↻ ${esc(i.src)} ↗</span>` : '↻ ' + esc(i.src))
     : i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">${esc(shortLink(i.open))} ↗</span>` : 'yours'}${dueBadge(i)}${extraBadges(i)}</div></div></div>`;
+// a small tile in a zone keeps only the link that opens what it's about
+const openLink = i => i.open ? `<span class="open" data-open="${i.id}" title="Open ${esc(i.open)}">${esc(i.src || shortLink(i.open))} ↗</span>` : '';
+// steps, ticked right on the tile
+const stepList = i => i.steps?.length && !i.done ? `<div class="csteps">${i.steps.map((s, n) => `<label class="${s.done ? 'done' : ''}">
+  <input type="checkbox" data-cstep="${i.id}" data-n="${n}" ${s.done ? 'checked' : ''}><span>${esc(s.t)}</span></label>`).join('')}</div>` : '';
 // small facts after the source: time it takes, steps done, how it repeats
 function nextTime(i) { // the next day a repeating task comes back, counted from today
   const d = new Date();
@@ -552,74 +570,67 @@ const fold = (k, heading, body) => `<details class="fold" data-fold="${k}"${fold
 document.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) { folds[k] = e.target.open; save(); } }, true);
 
 // While scrolling: the header and the zones stay on top (CSS sticky). Scrolled down, the zones shrink to slim boxes
-// (name, count, a coloured bar per card) so a card can be dragged from the Inbox to a zone; back at the top they grow
-// back. Wide gap (grow only at the very top) so the page shrinking under the scroll can't flip it back and forth.
+// (name, count, a coloured bar per card) so a card can be dragged from the Inbox to a zone. The shrink follows the
+// scroll itself: each pixel scrolled shrinks the header one pixel, so its bottom edge moves with the page. The space
+// the header gives up stays in the page (a bottom margin), so nothing under it jumps.
+// The moves are Web Animations held paused; the scroll position sets how far along they are.
+let slim = null; // while shrinking or slim: { head, range, anims, done }
 function updateSlim() {
   const head = document.querySelector('.stuck');
-  let on = document.body.classList.contains('slim');
-  if (view !== 'board' || !head) on = false;
-  else if (!on && scrollY > 30) on = true;
-  else if (on && scrollY < 4) on = false;
-  if (on === document.body.classList.contains('slim')) return;
-  clearTimeout(slimTimer); endSlim();
-  const y = scrollY; // the page may get too short for it once the zones shrink
-  const zs = [...head.querySelectorAll('.zone')], below = [...document.getElementById('main').children].filter(el => el !== head);
+  if (slim && slim.head !== head) endSlim(); // the page was drawn again: measure anew
+  if (view !== 'board' || !head) return endSlim();
+  if (!slim) { if (scrollY <= 0) return; startSlim(head); if (!slim) return; }
+  let p = Math.min(1, Math.max(0, scrollY / slim.range));
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) p = scrollY > 30 ? 1 : 0;
+  if (p === 0) return endSlim();
+  if (p === 1) { // all the way: the plain slim layout (cards hidden, bars shown), so dragging onto a zone works as usual
+    if (!slim.done) { slim.anims.forEach(a => a.cancel()); document.body.classList.remove('anim'); head.style.height = ''; slim.done = true; }
+    head.style.marginBottom = slim.range + 'px';
+    return;
+  }
+  if (slim.done) { endSlim(); startSlim(head); if (!slim) return; }
+  const t = p * SLIM_MS;
+  slim.anims.forEach(a => { a.currentTime = t; });
+  head.style.height = slim.h1 - slim.range * p + 'px';
+  head.style.marginBottom = slim.range * p + 'px';
+}
+function startSlim(head) { // measure the full and the slim layout, and set up the moves between them
+  const zs = [...head.querySelectorAll('.zone')];
   const rects = sel => new Map([...head.querySelectorAll(sel)].map(el => [el.dataset.id ?? el.dataset.dot, el.getBoundingClientRect()]));
   const row = head.querySelector('.zones'), rowTop = () => row ? row.getBoundingClientRect().top : 0;
-  const h1 = head.offsetHeight, zBefore = zs.map(z => z.offsetHeight), top1 = rowTop();
-  const from = on ? rects('.zone .card') : rects('.zone .dots i'); // shrinking: cards start where they are; growing: out of their bars
-  document.body.classList.toggle('slim', on);
-  const h2 = head.offsetHeight, zAfter = zs.map(z => z.offsetHeight), dy = top1 - rowTop(); // how far the zone row moved
-  // A short page: shrinking would leave too little to scroll, the page would jump back up and the zones grow again.
-  // Blank space at the bottom keeps it scrolled.
-  const root = document.documentElement; root.style.paddingBottom = '';
-  if (on) { root.style.paddingBottom = Math.max(0, y + 40 - (root.scrollHeight - innerHeight)) + 'px'; if (scrollY !== y) scrollTo(0, y); }
-  const to = on ? rects('.zone .dots i') : null;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  // Only transforms move (smooth on the GPU). The header gets its final height at once, so the rest of the page
-  // doesn't re-lay out on every frame; the page slides into place instead.
-  document.body.classList.add('anim'); // cards stay in the boxes while they move; the bars wait
-  head.style.height = h2 + 'px'; head.style.contain = 'layout style';
-  // Down: ease-out (settles softly). Up: ease-in-out and a bit longer, so it doesn't feel rushed. Hold the last frame until endSlim().
-  const ease = on ? { duration: SLIM_MS, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' }
-                  : { duration: SLIM_MS + 60, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'both' };
-  zs.forEach((z, n) => slimAnims.push(z.animate([{ height: zBefore[n] + 'px' }, { height: zAfter[n] + 'px' }], ease)));
-  below.forEach(el => slimAnims.push(el.animate([{ transform: `translateY(${h1 - h2}px)` }, { transform: 'none' }], ease)));
-  // Each card turns into its bar: the bar starts as big as the card and shrinks into place while the card fades
-  // over it (growing: the bar grows to the card's size and the card fades in on top).
-  const at = (base, q) => `translate(${q.left - base.left}px,${q.top - base.top}px) scale(${q.width / base.width},${q.height / base.height})`;
-  const lift = q => ({ left: q.left, top: q.top - dy, width: q.width, height: q.height }); // at the start the row is still dy lower
+  const h1 = head.offsetHeight, zBefore = zs.map(z => z.offsetHeight), top1 = rowTop(), from = rects('.zone .card');
+  document.body.classList.add('slim');
+  const h2 = head.offsetHeight, zAfter = zs.map(z => z.offsetHeight), dy = top1 - rowTop(), to = rects('.zone .dots i');
+  document.body.classList.add('anim'); // cards stay in the boxes next to their bars while they move
+  const range = h1 - h2;
+  if (range <= 0) { document.body.classList.remove('slim', 'anim'); return; }
+  slim = { head, h1, range, anims: [], done: false };
+  head.style.overflow = 'hidden';
+  // a short page still needs room to scroll the whole shrink
+  const root = document.documentElement;
+  root.style.paddingBottom = Math.max(0, range + 10 - (root.scrollHeight - innerHeight)) + 'px';
+  const o = { duration: SLIM_MS, fill: 'both' }, add = (el, frames) => { const a = el.animate(frames, o); a.pause(); slim.anims.push(a); };
+  zs.forEach((z, n) => add(z, [{ height: zBefore[n] + 'px' }, { height: zAfter[n] + 'px' }]));
+  if (row && dy) add(row, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }]); // the row slides up into the summary's place
+  // The zones fold up like a blind: their bottom edge rises with the scroll and hides the cards from below. Near the
+  // end the cards fade and the bars (already in their slim places) fade in.
   for (const c of head.querySelectorAll('.zone .card')) {
-    const id = c.dataset.id, dot = head.querySelector(`.dots i[data-dot="${id}"]`);
-    if (!dot || !from.get(id)) continue;
-    const rc = c.getBoundingClientRect(), rd = dot.getBoundingClientRect(); // where they sit while moving
-    const big = on ? from.get(id) : rc, small = on ? to.get(id) : from.get(id);
-    const o = { ...ease, fill: 'both' };
-    const k = (base, a, b, fade) => [{ transformOrigin: '0 0', transform: at(base, a), opacity: fade[0] },
-      { opacity: fade[1], offset: fade[2] }, { transformOrigin: '0 0', transform: at(base, b), opacity: fade[3] }];
-    slimAnims.push(c.animate(on ? k(rc, lift(big), small, [1, 0, .35, 0]) : k(rc, lift(small), big, [0, .5, .6, 1]), o)); // up: fades in gently
-    slimAnims.push(dot.animate(on ? k(rd, lift(big), small, [0, 1, .3, 1]) : k(rd, lift(small), big, [1, 0, .7, 0]), o));
+    const dot = head.querySelector(`.dots i[data-dot="${c.dataset.id}"]`), end = to.get(c.dataset.id);
+    add(c, [{ opacity: 1 }, { opacity: 1, offset: .75 }, { opacity: 0 }]);
+    if (!dot || !end) continue;
+    const rd = dot.getBoundingClientRect(), move = `translate(${end.left - rd.left}px,${end.top - rd.top}px)`;
+    add(dot, [{ transform: move, opacity: 0 }, { transform: move, opacity: 0, offset: .8 }, { transform: move, opacity: 1 }]);
   }
-  if (row && dy) slimAnims.push(row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], ease)); // the row slides into place
-  // Growing: the header has its full height at once, so reveal it from the top down in step with the zones,
-  // instead of its background covering the Inbox at once.
-  if (!on && h2 > h1) slimAnims.push(head.animate([{ clipPath: `inset(0 0 ${h2 - h1}px 0)` }, { clipPath: 'inset(0 0 0 0)' }], ease));
-  // Tidy up when the last frame has been drawn, not on a timer (a timer can land a frame early: a flicker).
-  // The timer stays only as a fallback for a hidden window, where animations pause.
-  const run = ++slimRun;
-  Promise.all(slimAnims.map(a => a.finished)).then(() => { if (run === slimRun) endSlim(); }, () => {});
-  slimTimer = setTimeout(() => { if (run === slimRun) endSlim(); }, SLIM_MS + 400);
 }
-function endSlim() {
-  document.body.classList.remove('anim');
-  const head = document.querySelector('.stuck');
-  if (head) { head.style.height = ''; head.style.contain = ''; }
-  slimAnims.forEach(a => a.cancel()); slimAnims = []; // also when you scroll back before it's done
+function endSlim() { // back to the full layout
+  if (!slim) return;
+  slim.anims.forEach(a => a.cancel());
+  Object.assign(slim.head.style, { height: '', marginBottom: '', overflow: '' });
+  document.body.classList.remove('slim', 'anim');
+  document.documentElement.style.paddingBottom = '';
+  slim = null;
 }
-let slimAnims = [], slimRun = 0;
-const SLIM_MS = 420;
-let slimTimer;
+const SLIM_MS = 1000; // the length of the paused moves; the scroll picks the point in them
 addEventListener('scroll', updateSlim, { passive: true });
 
 /* Start screen (first run only): pick areas, confirm the sources Plate found. Everything can change later. */
@@ -631,7 +642,8 @@ async function startChoices() {
   // only the seven everyday areas start ticked, found sources or not
   return { areas, sources: sourcesOn, found };
 }
-const START_SOURCE_AREA = { todos: 'code', listen: 'music', photos: 'photo', sites: 'web', wiki: 'own', server: 'server', ha: 'server' };
+const START = [['todos', 'Your to-dos in projects'], ['listen', 'Unheard mixdowns'], ['sites', 'Websites down'], ['photos', 'Unedited photos'],
+  ['wiki', 'Yesterday in a notes folder'], ['server', 'Home server'], ['ha', 'Home Assistant']].map(([k, name]) => ({ k, name }));
 function startScreen() {
   const { areas, sources: on, found } = startPick;
   const notes = { todos: found.reposNote || 'To-dos under "## ' + esc(srcConf.heading || 'Me') + '" in each project’s TODO.md',
@@ -648,24 +660,21 @@ function startScreen() {
       you can add your own later.</p>
     <div class="pick">${AREA_CATALOG.map(a => `<button class="choice${areas[a.id] ? ' on' : ''}" data-start-area="${a.id}">
       <span class="bx">${areas[a.id] ? '✓' : ''}</span><span><b><i class="sw" style="background:${a.c}"></i>${a.name}</b><small>${a.about}</small></span></button>`).join('')}</div>
-    <h3>2 · Sources: what Plate checks for you</h3>
+    <h3>2 · Rules: what Plate checks for you</h3>
     <p>Plate looked around this computer. What it found is ticked; turn on the rest if you use them, and fill them in under
-      Settings → Sources.</p>
-    <div class="srcpick">${[{ k: 'todos', name: 'Your to-dos in projects' }, ...SOURCES].map(s => `<button class="choice row${on[s.k] ? ' on' : ''}" data-start-src="${s.k}">
+      Settings → Rules. You can add your own rules there later.</p>
+    <div class="srcpick">${START.map(s => `<button class="choice row${on[s.k] ? ' on' : ''}" data-start-src="${s.k}">
       <span class="bx">${on[s.k] ? '✓' : ''}</span><b>${s.name}</b><small class="${notes[s.k].startsWith('Found') ? 'found' : ''}">${notes[s.k]}</small></button>`).join('')}</div>
-    <div class="go"><span class="muted">${Object.values(areas).filter(Boolean).length} areas · ${Object.values(on).filter(Boolean).length} sources</span>
+    <div class="go"><span class="muted">${Object.values(areas).filter(Boolean).length} areas · ${Object.values(on).filter(Boolean).length} rules</span>
       <button class="add" data-start-go>Start with these</button></div></div>`;
 }
 function startGo() { // apply the choices and go to the board
   const { areas, sources: on, found } = startPick;
   areaList = AREA_CATALOG.map(a => ({ id: a.id, name: a.name, on: !!areas[a.id] }));
-  if (on.todos) rules = [newRule({ id: 'todos', kind: 'section', folder: found.repos || '', area: areas.code ? 'code' : 'own' })];
-  for (const s of SOURCES) {
-    const area = START_SOURCE_AREA[s.k];
-    sources[s.k] = { on: !!on[s.k], area: areas[area] ? area : 'own' };
-  }
-  Object.assign(srcConf, { repos: found.repos || srcConf.repos, music: found.music || srcConf.music, photos: found.photos || srcConf.photos,
-    wiki: found.wiki || srcConf.wiki, haUrl: found.haUrl || srcConf.haUrl });
+  const c = { ...srcConf, music: found.music || '', photos: found.photos || '', wiki: found.wiki || '', haUrl: found.haUrl || '' };
+  rules = on.todos ? [newRule({ id: 'todos', kind: 'section', folder: found.repos || '', area: areas.code ? 'code' : 'own' })] : [];
+  for (const [k, [kind, , area, conf]] of Object.entries(OLD_SOURCES)) if (on[k])
+    rules.push(newRule({ id: k, kind, area: areas[area] ? area : 'own', ...conf(c) }));
   startPick = null; view = 'board';
   applyPal(); render(); syncSources();
 }
@@ -681,11 +690,9 @@ function useData(d) {
   if (d.zones) ZONES = d.zones;
   inboxName = d.inboxName ?? inboxName; checkMode = d.checkMode ?? checkMode;
   look = { ...look, ...d.look }; folds = { ...folds, ...d.folds };
-  for (const k in sources) sources[k] = { ...sources[k], ...d.sources?.[k] };
   srcConf = { ...srcConf, ...d.srcConf };
   rules = d.rules ?? rules;
   if (!d.version || d.version < 3) { // version 2 called two sources 'pierre' and 'boxer'
-    for (const [o, n] of [['pierre', 'todos'], ['boxer', 'server']]) if (d.sources?.[o]) sources[n] = { ...sources[n], ...d.sources[o] };
     if (d.srcConf?.boxerHost) srcConf.serverHost = d.srcConf.boxerHost;
     delete srcConf.boxerHost;
     items.forEach(i => { if (i.key?.startsWith('boxer:')) i.key = 'server:' + i.key.slice(6); });
@@ -694,9 +701,23 @@ function useData(d) {
     const t = d.sources?.todos ?? d.sources?.pierre ?? {};
     const r = newRule({ id: 'todos', kind: 'section', folder: srcConf.repos, heading: srcConf.heading, area: t.area ?? 'code', on: t.on ?? true });
     rules = [r];
-    for (const i of items) if (i.key && !SOURCES.some(s => i.key.startsWith(s.prefix))) {
+    for (const i of items) if (i.key && !i.key.startsWith('r:') && !Object.values(OLD_SOURCES).some(([, pre]) => i.key.startsWith(pre))) {
       i.project ??= i.key.split(':')[0]; i.key = rulePrefix(r) + i.key;
     }
+  }
+  if ((d.version ?? 0) < 5) { // every source becomes a rule; its cards keep their place and history
+    const old = { ...d.sources }; old.server ??= old.boxer;
+    for (const [k, [kind, pre, area, conf]] of Object.entries(OLD_SOURCES)) {
+      const c = conf(srcConf), s = old[k] ?? {};
+      if (!ready({ kind, ...c })) continue; // never set up: no rule
+      const r = newRule({ id: k, kind, area: s.area ?? area, on: s.on ?? true, ...c });
+      rules.push(r);
+      for (const i of items) if (i.key?.startsWith(pre)) i.key = rulePrefix(r) + (k === 'listen' || k === 'photos' ? i.key.slice(pre.length) : i.key);
+    }
+  }
+  if ((d.version ?? 0) === 5) for (const r of rules.filter(r => r.kind === 'photos')) { // version 5's photo rule
+    Object.assign(r, { kind: 'undone', doneHow: 'twin' });
+    for (const i of items) if (i.key?.startsWith(rulePrefix(r) + 'photo:')) i.key = rulePrefix(r) + i.key.slice(rulePrefix(r).length + 6);
   }
 }
 
@@ -726,10 +747,14 @@ function openTask(i) {
   f('del').hidden = !i;
   f('open').hidden = !i?.open || !i.src; // own tasks show their links instead
   f('open').textContent = i?.open ? 'Open ' + (i.src || 'source') + ' ↗' : '';
+  if (i?.open && api?.Opener) api.Opener(ruleOf(i)?.openWith ?? '', i.open).then(name => { // say which program opens it
+    if (name && editing === i) f('open').textContent = `Open in ${name} ↗`;
+  });
   f('del').classList.remove('armed'); f('del').textContent = 'Delete';
   dlg.showModal();
 }
 f('cancel').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', e => { const k = e.target.dataset.clear; if (k) f(k).value = ''; }); // × empties a date
 // Click outside the box closes it, like Cancel. Only when the press
 // also started outside, so selecting text inside and letting go outside doesn't close it.
 let downOutside = false;
@@ -781,9 +806,13 @@ f('pic').addEventListener('change', async () => {
 });
 f('open').addEventListener('click', () => openSource(editing));
 // Go opens it: a web page in the browser, a REAPER project in REAPER, a file or folder in its usual app.
-const openSource = i => api?.Open(i.open).catch(e => showErr('Could not open it: ' + e));
+const openSource = i => { // in the program its rule names, else the usual one
+  const app = ruleOf(i)?.openWith, web = /^https?:/.test(i.open);
+  (app && !web ? api?.OpenWith(app, i.open) : api?.Open(i.open))?.catch(e => showErr('Could not open it: ' + e));
+};
 // Save is the form's only submit button, so Enter saves. 'submit' runs before the dialog closes, while the fields still hold this task.
-dlg.querySelector('form').addEventListener('submit', () => {
+dlg.querySelector('form').addEventListener('submit', e => {
+  if (!f('t').value.trim()) { e.preventDefault(); return f('t').focus(); } // a task needs a title
   const i = editing ?? { id: nextId++, src: '', done: false };
   const links = f('links').value.trim();
   Object.assign(i, { t: f('t').value.trim(), a: f('a').value, act: f('act').value, zone: f('z').value || null, notes: f('n').value,
@@ -832,19 +861,10 @@ function settings() {
         <span class="muted">due within</span><input type="number" class="days" min="0" max="365" data-zone-days="${z.id}" value="${z.days ?? ''}" placeholder="–"><span class="muted">days</span>
         ${ctl('zone', z.id, n, ZONES.length)}</div>`).join('')}
       <div class="row"><button class="addrow" data-add="zone">+ Add zone</button></div></div></section>
-    <section id="set-rules"><h3>Rules<small>Plate watches a folder and makes a card of what turns up. Only what comes after you make a rule counts;
-      a section rule shows every open line under its heading.</small></h3><div>
+    <section id="set-rules"><h3>Rules<small>What Plate watches for you, and where its cards go. Off hides a rule’s cards.</small></h3><div>
       ${rules.map(r => `<div class="row edit rule${r.on ? '' : ' off'}">${onOff(r.id, r.on, 'rule-on')}
         <span class="what">${esc(ruleText(r))}</span><button class="addrow" data-rule-edit="${r.id}">Edit</button></div>`).join('')}
-      <div class="row"><button class="addrow" data-add="rule">+ Add rule</button></div></div></section>
-    <section><h3>Sources<small>Where automatic tasks come from, and which area they go to. Off hides their tasks.</small></h3><div>
-      ${SOURCES.map(({ k, name, fields }) =>
-        `<div class="src${sources[k].on ? '' : ' off'}"><div class="row edit"><label>${name}</label>${onOff(k, sources[k].on, 'src')}
-          <select data-src-area="${k}">${areaOpts(sources[k].area)}</select></div>
-          ${sources[k].on ? fields.map(([key, label, ph, kind]) => `<div class="row conf"><label>${label}</label>${
-            kind === 'check' ? `<input type="checkbox" data-conf="${key}" ${srcConf[key] ? 'checked' : ''}>`
-            : kind === 'area' ? `<textarea data-conf="${key}" rows="3" placeholder="${ph}">${esc(srcConf[key])}</textarea>`
-            : `<input ${kind === 'password' ? 'type="password"' : ''} data-conf="${key}" value="${esc(srcConf[key])}" placeholder="${ph}" spellcheck="false">`}</div>`).join('') : ''}</div>`).join('')}
+      <div class="row"><button class="addrow" data-add="rule">+ Add rule</button></div>
       <div class="row"><label>Check sources</label>${seg('check', [['open', 'When opened'], ['hour', 'Every hour'], ['hand', 'By hand']], checkMode, 'mode')}
         <button class="addrow${checking ? ' ' + checking : ''}" data-checknow>${{ busy: '<i class="spin">↻</i> Checking…', done: '✓ Checked' }[checking] ?? 'Check now'}</button></div></div></section>
     <section><h3>Desktop<small>How Plate fits into your desktop.</small></h3><div>
@@ -924,6 +944,11 @@ function render(from) { // from: optional Map of id → rect a card should glide
 document.addEventListener('click', e => {
   if (e.target.closest('dialog')) return;
   if (justDragged) return; // the click that ends a drag shouldn't open the card
+  if (e.target.dataset.cstep) { // a step ticked on the tile
+    items.find(i => i.id === +e.target.dataset.cstep).steps[+e.target.dataset.n].done = e.target.checked;
+    return render();
+  }
+  if (e.target.closest('.csteps')) return; // the step's text: the browser ticks its box next
   const op = e.target.closest('[data-open]');
   if (op) return openSource(items.find(i => i.id === +op.dataset.open)); // the source line opens what the task is about
   const sk = e.target.closest('.seek');
@@ -971,7 +996,6 @@ document.addEventListener('click', e => {
     applyExtras();
   }
   if (d.set) { look[d.set] = d.val; applyLook(); }
-  if (d.src) { sources[d.src].on = d.val === '1'; if (sources[d.src].on) syncSources(); }
   if (d.mode) checkMode = d.val;
   if (d.ruleOn) { const r = rules.find(r => r.id === d.ruleOn); r.on = d.val === '1'; if (r.on) syncSources(); }
   if (d.add === 'rule') return openRule(null);
@@ -1020,26 +1044,17 @@ document.addEventListener('change', e => {
   else if (d.zoneName) ZONES.find(z => z.id === d.zoneName).name = v.trim() || 'Zone';
   else if (d.zoneDays) ZONES.find(z => z.id === d.zoneDays).days = v === '' ? null : Math.max(0, Math.round(+v));
   else if ('inboxName' in d) inboxName = v.trim() || 'Inbox';
-  else if (d.conf) srcConf[d.conf] = e.target.type === 'checkbox' ? e.target.checked : v.trim(); // a source's setting
-  else if (d.srcArea) { sources[d.srcArea].area = v; items.forEach(i => { if (sourceOf(i) === d.srcArea) i.a = v; }); }
   else return;
   if (e.target.type === 'number') { side(); save(); return; } // no re-render: a new input would lose the hover, and the arrows would take one click at a time
   applyPal(); render();
 });
 
-/* Sources (read by Go), checked as Settings → Check sources says (on open and focus, hourly, or by hand):
-   - "## <heading>" in each <projects folder>/<project>/TODO.md → to-dos.
-   - the newest mixdown of each song in the music folder → Music "Listen" tasks with a player.
-   - websites that are down or whose certificate runs out within two weeks; shoot folders with no
-     edited folder; what changed in a notes folder yesterday (one Read task a day). See sources.go.
-   - a home server over SSH: updates or a restart waiting, failed services, containers down, disks 90 % full, a late backup
-     (server.go); Home Assistant: low or dead batteries, lamps and plugs offline (homeassistant.go).
-   New items land in the Inbox; one whose source is gone leaves by itself. A ticked one stays hidden while its source is
-   unchanged: a changed line or a new render is a new task. When a source can't look (drive unplugged, no network), its tasks
-   are left alone. */
+/* Rules are read by Go (Watch in rules.go), checked as Settings → Check sources says (on open and focus, hourly, or by hand).
+   A rule's cards land in its zone (else the Inbox); with "Ticked or gone" one whose thing is gone leaves by itself. A ticked
+   one stays hidden while its thing is unchanged: a changed line or a new render is a new card. When a rule can't look
+   (drive unplugged, no network), its cards are left alone. */
 const guessAct = t => /\b(listen|hear)/i.test(t) ? 'Listen' : /\b(try|test|check)/i.test(t) ? 'Try'
-  : /\bread\b/i.test(t) ? 'Read' : /\b(decide|choose|pick)|\?/i.test(t) ? 'Decide' : 'Do';
-const isListen = k => k.startsWith('listen:');
+  : /\bread\b/i.test(t) ? 'Read' : /\bwrit(e|ing)\b/i.test(t) ? 'Write' : /\b(decide|choose|pick)|\?/i.test(t) ? 'Decide' : 'Do';
 function merge(mine, found, keepGone) { // mine(key): does a task belong to this source. Returns { changed, added }.
   const keys = new Set(found.map(f => f.key)), n = items.length, added = [];
   items = items.filter(i => !i.key || !mine(i.key) || keys.has(i.key) || i.done || keepGone); // done ones stay, for the Done list and history
@@ -1055,31 +1070,52 @@ function merge(mine, found, keepGone) { // mine(key): does a task belong to this
   }
   return { changed: items.length !== n || added.length > 0, added };
 }
-/* the rule box: Settings → Rules → Edit or + Add rule */
+/* the rule box: Settings → Rules → Edit or + Add rule. draft holds what you type until Save. */
 const rdlg = document.getElementById('rdlg'), rf = id => document.getElementById('r-' + id);
-const KINDS = { folders: 'New folders', files: 'New files', section: 'A section in a file' };
-const ruleText = r => r.kind === 'section' ? `“${r.heading}” in ${r.file} in each folder of ${r.folder || '…'}` : `${KINDS[r.kind]} in ${r.folder || '…'}`;
-let ruleEditing = null;
-function openRule(r) {
-  ruleEditing = r;
-  const d = r ?? newRule();
+const ruleText = r => {
+  const k = KINDS[r.kind], main = r.kind === 'section' ? `“${r.heading}” in ${r.file} in ${r.folder}`
+    : r.kind === 'ha' && r.haFromClaude ? 'Claude Code’s connection' : String(r[k.fields[0][0]] ?? '').split('\n').filter(Boolean).join(', ');
+  return `${k.name}: ${main || '…'}`;
+};
+let ruleEditing = null, draft = null, appList = null;
+async function openRule(r) {
+  appList ??= api?.Apps ? await api.Apps() : [];
+  ruleEditing = r; draft = { ...(r ?? newRule()) };
   rf('h').textContent = r ? 'Edit rule' : 'New rule';
+  rf('kind').innerHTML = Object.entries(KINDS).map(([k, { name }]) => `<option value="${k}">${name}</option>`).join('');
   rf('a').innerHTML = Object.entries(onAreas()).map(([k, a]) => `<option value="${k}">${esc(a.name)}</option>`).join('');
   rf('act').innerHTML = '<option value="">Guess</option>' + ACTIONS.map(a => `<option>${a}</option>`).join('');
   rf('z').innerHTML = `<option value="">${esc(inboxName)}</option>` + ZONES.map(z => `<option value="${z.id}">${esc(z.name)}</option>`).join('');
-  Object.entries({ kind: d.kind, a: d.area, act: d.act ?? '', folder: d.folder, file: d.file, head: d.heading, z: d.zone ?? '', due: d.dueDays ?? '', leave: d.leave })
+  rf('with').innerHTML = '<option value="">The usual app</option>' + appList.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  Object.entries({ with: draft.openWith ?? '', kind: draft.kind, a: draft.area, act: draft.act ?? '', z: draft.zone ?? '', due: draft.dueDays ?? '', leave: draft.leave })
     .forEach(([k, v]) => { rf(k).value = v; });
   rf('del').hidden = !r; rf('del').classList.remove('armed'); rf('del').textContent = 'Remove';
-  kindShown(); rdlg.showModal();
+  drawFields(); rdlg.showModal();
 }
-const kindShown = () => { const sec = rf('kind').value === 'section'; rf('sec').hidden = !sec; rf('folder-l').textContent = sec ? 'In each folder in' : 'In'; };
-rf('kind').addEventListener('change', kindShown);
+function drawFields() { // the chosen kind's own fields
+  rf('fields').innerHTML = KINDS[rf('kind').value].fields.filter(([, , , , show]) => !show || show(draft)).map(([key, label, ph, input = '']) => {
+    const v = draft[key] ?? '', id = `id="rk-${key}" data-rk="${key}"`;
+    const field = input === 'check' ? `<input type="checkbox" ${id} ${v ? 'checked' : ''}>`
+      : input === 'area' ? `<textarea ${id} rows="3" placeholder="${ph}">${esc(v)}</textarea>`
+      : input.startsWith('select:') ? `<select ${id}>${input.slice(7).split(',').map(o => o.split('='))
+          .map(([val, l]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<input ${id} ${input === 'password' ? 'type="password"' : ''} value="${esc(v)}" placeholder="${ph}" spellcheck="false">`;
+    const browse = input === 'folder' || input === 'file' ? `<button type="button" data-rbrowse="${input}" data-for="${key}">Browse…</button>` : '';
+    return `<label for="rk-${key}" class="${input === 'check' ? 'check' : ''}">${label}</label>${browse ? `<div class="browse">${field}${browse}</div>` : field}`;
+  }).join('');
+}
+const readFields = () => rf('fields').querySelectorAll('[data-rk]').forEach(el => {
+  draft[el.dataset.rk] = el.type === 'checkbox' ? el.checked : el.value.trim();
+});
+rf('kind').addEventListener('change', () => { readFields(); drawFields(); }); // what you typed stays for kinds that share a field
+rf('fields').addEventListener('change', e => { if (e.target.tagName === 'SELECT') { readFields(); drawFields(); } }); // e.g. Done when → its own field
 rf('cancel').addEventListener('click', () => rdlg.close());
 rdlg.addEventListener('click', async e => { // the desktop's own browse window; a file is only its name (read in each folder)
-  const what = e.target.dataset.rbrowse;
-  if (!what || !api) return;
-  const p = what === 'folder' ? await api.PickFolder(rf('folder').value) : await api.PickFile(rf('folder').value);
-  if (p) rf(what).value = what === 'folder' ? p : p.split('/').pop();
+  const b = e.target.closest('[data-rbrowse]');
+  if (!b || !api) return;
+  const folder = document.getElementById('rk-folder')?.value ?? '';
+  const p = b.dataset.rbrowse === 'folder' ? await api.PickFolder(folder) : await api.PickFile(folder);
+  if (p) document.getElementById('rk-' + b.dataset.for).value = b.dataset.rbrowse === 'folder' ? p : p.split('/').pop();
 });
 rf('del').addEventListener('click', () => {
   if (!rf('del').classList.contains('armed')) { rf('del').classList.add('armed'); rf('del').textContent = 'Sure?'; return; }
@@ -1087,40 +1123,49 @@ rf('del').addEventListener('click', () => {
   rules = rules.filter(r => r !== ruleEditing);
   rdlg.close(); render();
 });
+const watched = r => JSON.stringify({ ...r, area: 0, act: 0, zone: 0, dueDays: 0, leave: 0, on: 0, seen: 0, openWith: 0 }); // what a rule looks at
 rdlg.querySelector('form').addEventListener('submit', async () => {
-  const r = ruleEditing ?? newRule(), was = { folder: r.folder, kind: r.kind };
+  readFields();
+  const r = ruleEditing ?? newRule(), before = watched(r);
   const due = rf('due').value;
-  Object.assign(r, { kind: rf('kind').value, area: rf('a').value, act: rf('act').value, folder: rf('folder').value.trim(),
-    file: rf('file').value.trim() || 'TODO.md', heading: rf('head').value.trim(), zone: rf('z').value || null,
-    dueDays: due === '' ? null : Math.max(0, Math.round(+due)), leave: rf('leave').value });
+  Object.assign(r, draft, { kind: rf('kind').value, area: rf('a').value, act: rf('act').value, zone: rf('z').value || null,
+    dueDays: due === '' ? null : Math.max(0, Math.round(+due)), leave: rf('leave').value, openWith: rf('with').value });
+  r.file ||= 'TODO.md';
   if (!ruleEditing) rules.push(r);
   items.forEach(i => { if (ruleOf(i) === r && !i.done) i.a = r.area; });
-  // a new folder or kind: what's in the folder now is the starting point, only what comes later is a card
-  if (!ruleEditing || r.folder !== was.folder || r.kind !== was.kind) r.seen = api ? await api.Entries(r.folder) : [];
+  // a new rule, or what it watches changed: start over. A fresh kind counts only what turns up from now on.
+  if (!ruleEditing || before !== watched(r)) {
+    r.seen = [];
+    if (KINDS[r.kind].fresh && api && ready(r)) { const res = await api.Watch(r); if (res.ok) r.seen = res.items.map(f => f.key); }
+  }
   render(); syncSources();
 });
 const inDays = n => { const t = new Date(); t.setDate(t.getDate() + n); return t.toLocaleDateString('sv-SE'); }; // YYYY-MM-DD, local
+// inbox.md (next to Plate's data): one task per line, "Title — details", put there by an AI or a script. They become your own tasks.
+async function takeInbox() {
+  if (!api?.TakeInbox || drag) return [];
+  const added = (await api.TakeInbox()).map(line => {
+    const [t, ...rest] = line.split(' — ');
+    const i = { id: nextId++, t: t.trim(), notes: rest.join(' — ').trim(), a: onAreas().own ? 'own' : Object.keys(onAreas())[0],
+      act: guessAct(line), zone: null, src: '', done: false };
+    items.push(i); return i;
+  });
+  if (added.length) render();
+  return added;
+}
 let audioBase = '';
 async function syncSources() {
   if (!api?.Watch || drag) return;
   try {
     audioBase ||= await api.AudioBase();
-    const none = { changed: false, added: [] };
     const fromRules = [];
-    for (const r of rules.filter(r => r.on && r.folder)) {
+    for (const r of rules.filter(r => r.on && ready(r))) {
       const res = await api.Watch(r), pre = rulePrefix(r);
       if (res.ok) fromRules.push(merge(k => k.startsWith(pre), res.items.map(f => ({ ...f, key: pre + f.key, a: r.area,
-        act: r.act || guessAct(f.t + ' ' + f.notes), zone: r.zone ?? null, ...(r.dueDays != null && { due: inDays(r.dueDays) }) })), r.leave === 'ticked'));
+        act: r.act || f.act || guessAct(f.t + ' ' + f.notes), zone: r.zone ?? null, ...(r.dueDays != null && { due: inDays(r.dueDays) }) })), r.leave === 'ticked'));
     }
-    const m = sources.listen.on ? await api.Mixdowns(srcConf) : null;
-    const r2 = m?.mounted ? merge(isListen, m.items.map(f => ({ key: f.key, t: f.song, a: sources.listen.area, act: 'Listen',
-      src: 'music drive', audio: f.audio, notes: f.file, open: f.open, autoPic: f.autoPic }))) : none;
-    const rest = [];
-    for (const s of SOURCES.filter(s => s.call && sources[s.k].on)) { // websites, photos, wiki: same shape from Go
-      const res = await api[s.call](srcConf);
-      if (res.ok) rest.push(merge(k => k.startsWith(s.prefix), res.items.map(f => ({ ...f, act: f.act || guessAct(f.t), a: sources[s.k].area }))));
-    }
-    const all = [...fromRules, r2, ...rest];
+    const fromInbox = { changed: false, added: await takeInbox() };
+    const all = [...fromRules, fromInbox];
     if (all.some(r => r.changed)) render();
     const added = all.flatMap(r => r.added);
     if (notify && added.length) api.Notify(added.length === 1 ? `${added[0].act}: ${added[0].t}` : `${added.length} new tasks on your plate`,
@@ -1178,7 +1223,7 @@ function moveGhost(x, y) { // keep the pointer at the same spot on the card
 
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest('#main .card');
-  if (e.button !== 0 || !c || c.classList.contains('done') || e.target.closest('button, .seek, .open')) return; // buttons, the song line and the source link aren't drag handles
+  if (e.button !== 0 || !c || c.classList.contains('done') || e.target.closest('button, .seek, .open, .csteps')) return; // buttons, the song line, the source link and steps aren't drag handles
   const r = c.getBoundingClientRect();
   e.preventDefault(); // no text selection while dragging (a click still fires)
   drag = { ph: c, x: e.clientX, y: e.clientY, fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, on: false };
@@ -1275,6 +1320,7 @@ document.addEventListener('pointercancel', endDrag);
     if (checkMode !== 'hand') syncSources();
     addEventListener('focus', () => checkMode !== 'hand' && syncSources());
     setInterval(() => checkMode === 'hour' && syncSources(), 36e5);
+    setInterval(takeInbox, 6e4); // what an AI or a script put in inbox.md shows up within a minute
   }
   if (api) {
     applyExtras();

@@ -45,15 +45,14 @@ func (a *App) DetectSources() Detected {
 
 	// music and photos: a drive or folder with a fitting name, then the usual home folders
 	if p, n := firstWith(a, []string{"*[Mm][Uu][Ss][Ii][Cc]*", "Music"}, func(dir string) int {
-		m, _ := a.Mixdowns(SourceConfig{Music: dir})
-		return len(m.Items)
+		return len(newestFiles(Rule{Folder: dir, Kind: "newest", Type: "audio"}).Items)
 	}); p != "" {
 		d.Music, d.MusicNote = p, fmt.Sprintf("Found %s, %d songs with mixdowns", short(p), n)
 	}
 	if p, n := firstWith(a, []string{"*[Ff][Oo][Tt][Oo]*", "*[Pp][Hh][Oo][Tt][Oo]*", "Pictures"}, func(dir string) int {
-		return len(a.Photos(SourceConfig{Photos: dir, EditedWords: "Edited, Redigerat, Redigerade, Bearbetat"}).Items)
+		return len(notDone(Rule{Folder: dir, DoneHow: "twin", SourceConfig: SourceConfig{EditedWords: "Edited, Redigerat, Redigerade, Bearbetat"}}).Items)
 	}); p != "" {
-		d.Photos, d.PhotosNote = p, fmt.Sprintf("Found %s, %d shoots without an edited folder", short(p), n)
+		d.Photos, d.PhotosNote = p, fmt.Sprintf("Found %s, %d folders without an edited one", short(p), n)
 	}
 
 	// Home Assistant answers on its usual name

@@ -9,56 +9,76 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// Rule is one rule from Settings → Rules: watch a folder and make cards from what turns up in it.
+// Rule is one rule from Settings → Rules: what to watch, and the settings that kind needs (SourceConfig's fields,
+// e.g. sites or serverHost; embedded, so they sit at the top level of the rule's JSON).
 type Rule struct {
-	Folder  string   `json:"folder"`
-	Kind    string   `json:"kind"`    // "folders", "files" or "section"
-	File    string   `json:"file"`    // section: the file read in each project folder, e.g. TODO.md
-	Heading string   `json:"heading"` // section: the "## <Heading>" whose lines become cards
-	Seen    []string `json:"seen"`    // folders, files: what was there when the rule was made (never a card)
+	SourceConfig
+	Kind    string   `json:"kind"`    // folders, files, section, newest, undone, wiki, sites, server, ha
+	Folder  string   `json:"folder"`  // the folder or drive the folder kinds look in
+	File    string   `json:"file"`    // section: the file read in each folder, e.g. TODO.md
+	Type    string   `json:"type"`    // newest: audio, pictures, pdf, or "" for any file
+	DoneHow string   `json:"doneHow"` // undone: when a folder counts as done, see notDone
+	DoneIn  string   `json:"doneIn"`  // undone: the other place, for "elsewhere"
+	Seen    []string `json:"seen"`    // keys found when the rule was made: never a card, so only what comes later counts
 }
 
-// Entries lists what is in a folder now: a new rule's starting point, so only what comes later becomes a card.
-func (a *App) Entries(folder string) []string {
-	names := []string{}
-	es, _ := os.ReadDir(expandHome(folder))
-	for _, e := range es {
-		names = append(names, e.Name())
-	}
-	return names
-}
-
-// Watch returns a rule's cards. Ok false when the folder isn't there (a drive unplugged): its cards are left alone.
+// Watch returns a rule's cards. Ok false means it couldn't look (drive unplugged, no network): its cards are left alone.
 func (a *App) Watch(r Rule) SourceResult {
 	folder := expandHome(r.Folder)
-	if r.Kind == "section" {
-		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-			return SourceResult{Items: []Found{}}
-		}
-		todos, err := a.ProjectTodos(SourceConfig{Repos: folder, Heading: r.Heading, TodoFile: r.File})
+	cfg := r.SourceConfig
+	var res SourceResult
+	switch r.Kind {
+	case "section":
+		res = a.section(folder, r)
+	case "folders", "files":
+		es, err := os.ReadDir(folder)
 		if err != nil {
 			return SourceResult{Items: []Found{}}
 		}
-		out := SourceResult{Ok: true, Items: []Found{}}
-		for _, t := range todos {
-			out.Items = append(out.Items, Found{Key: t.Key, Title: t.Title, Notes: t.Notes, Project: t.Project,
-				Src: t.Project + "/" + todoFile(SourceConfig{TodoFile: r.File}), Open: t.Path, AutoPic: t.AutoPic})
-		}
-		return out
+		res = SourceResult{Ok: true, Items: newEntries(folder, r.Kind, es)}
+	case "newest":
+		res = newestFiles(r)
+	case "undone":
+		res = notDone(r)
+	case "wiki":
+		cfg.Wiki = r.Folder
+		res = a.WikiDigest(cfg)
+	case "sites":
+		res = a.Sites(cfg)
+	case "server":
+		res = a.Server(cfg)
+	case "ha":
+		res = a.HomeAssistant(cfg)
+	default:
+		return SourceResult{Items: []Found{}}
 	}
-	es, err := os.ReadDir(folder)
+	res.Items = slices.DeleteFunc(res.Items, func(f Found) bool { return slices.Contains(r.Seen, f.Key) })
+	return res
+}
+
+// section: the open lines under "## <Heading>" in the rule's file in each folder.
+func (a *App) section(folder string, r Rule) SourceResult {
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		return SourceResult{Items: []Found{}}
+	}
+	todos, err := a.ProjectTodos(SourceConfig{Repos: folder, Heading: r.Heading, TodoFile: r.File})
 	if err != nil {
 		return SourceResult{Items: []Found{}}
 	}
-	return SourceResult{Ok: true, Items: newEntries(folder, r.Kind, es, r.Seen)}
+	out := SourceResult{Ok: true, Items: []Found{}}
+	for _, t := range todos {
+		out.Items = append(out.Items, Found{Key: t.Key, Title: t.Title, Notes: t.Notes, Project: t.Project,
+			Src: t.Project + "/" + todoFile(SourceConfig{TodoFile: r.File}), Open: t.Path, AutoPic: t.AutoPic})
+	}
+	return out
 }
 
-// newEntries: the folders (or files) that weren't there when the rule was made. Hidden ones are left out.
-func newEntries(folder, kind string, es []os.DirEntry, seen []string) []Found {
+// newEntries: the folders (or files) in a folder, hidden ones left out.
+func newEntries(folder, kind string, es []os.DirEntry) []Found {
 	items := []Found{}
 	for _, e := range es {
 		name := e.Name()
-		if strings.HasPrefix(name, ".") || e.IsDir() != (kind == "folders") || slices.Contains(seen, name) {
+		if strings.HasPrefix(name, ".") || e.IsDir() != (kind == "folders") {
 			continue
 		}
 		items = append(items, Found{Key: name, Title: name, Src: filepath.Base(folder), Open: filepath.Join(folder, name)})

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -57,4 +58,25 @@ var saveMu sync.Mutex
 func (a *App) lockID() string {
 	sum := sha1.Sum([]byte(a.path))
 	return hex.EncodeToString(sum[:4])
+}
+
+// TakeInbox hands the page the lines put in inbox.md (next to plate.json), then empties it: the way an AI or a
+// script puts a task in Plate ("- Title — details", one per line). The file is moved aside before it's read, so a
+// line added meanwhile lands in a new inbox.md for next time.
+func (a *App) TakeInbox() []string {
+	inbox := filepath.Join(filepath.Dir(a.path), "inbox.md")
+	taking := inbox + ".taking"
+	if err := os.Rename(inbox, taking); err != nil {
+		return []string{}
+	}
+	b, _ := os.ReadFile(taking)
+	os.Remove(taking)
+	lines := []string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(l), "- [ ] "), "- "))
+		if l != "" && !strings.HasPrefix(l, "#") {
+			lines = append(lines, l)
+		}
+	}
+	return lines
 }

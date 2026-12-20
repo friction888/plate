@@ -6,7 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +22,7 @@ type Found struct {
 	Open    string `json:"open"`    // what the card's source link opens: a web address, file or folder
 	AutoPic string `json:"autoPic"` // a picture for the card (autopic.go), "" if none
 	Project string `json:"project,omitempty"`
+	Audio   string `json:"audio,omitempty"` // id for /audio/<id>, when the file can be played on the card
 }
 
 // SourceResult: Ok false means "couldn't look" (drive unplugged, no network), so the page leaves that source's tasks alone.
@@ -104,44 +105,57 @@ func shortErr(err error) string {
 	return s
 }
 
-// ---- Photos: shoot folders in the photo folder without an edited one ("<shoot> - Edited") ----
+// ---- Folders not done yet: each folder is a card until it counts as done ----
+// How it counts as done (Rule.DoneHow), with the words in EditedWords ("Edited, Redigerade"):
+//   twin:      a folder next to it has its name plus a word, "KidsFest - Redigerade"
+//   inside:    it holds a folder with one of the words as its name, "KidsFest/Edited"
+//   elsewhere: a folder with its name is in another place (Rule.DoneIn), e.g. ~/Exports/KidsFest
+// Names match when one starts with the other, so "2025 Sommar - Redigerat" also covers "2025 Sommar Milou".
 
-var (
-	shootName = regexp.MustCompile(`^\d{4}`) // shoots are named after when they were taken: "2026-09-02 KidsFest"
-	photoExt  = map[string]bool{".jpg": true, ".jpeg": true, ".raf": true, ".rw2": true, ".dng": true, ".arw": true, ".cr3": true, ".nef": true}
-)
-
-func (a *App) Photos(cfg SourceConfig) SourceResult {
-	root, editedName := findFolder(cfg.Photos), editedSuffix(cfg.EditedWords)
-	if root == "" || editedName == nil {
+func notDone(r Rule) SourceResult {
+	root := findFolder(r.Folder)
+	words := editedSuffix(r.EditedWords)
+	if root == "" || (r.DoneHow != "elsewhere" && words == nil) {
 		return SourceResult{Items: []Found{}}
 	}
 	dirs, err := os.ReadDir(root)
 	if err != nil {
 		return SourceResult{Items: []Found{}}
 	}
-	var shoots, edited []string
+	var folders, done []string
 	for _, d := range dirs {
-		switch name := d.Name(); {
-		case !d.IsDir():
-		case editedName.MatchString(name):
-			edited = append(edited, strings.ToLower(editedName.ReplaceAllString(name, "")))
-		case shootName.MatchString(name):
-			shoots = append(shoots, name)
+		name := d.Name()
+		switch {
+		case !d.IsDir() || strings.HasPrefix(name, "."):
+		case r.DoneHow == "twin" && words.MatchString(name):
+			done = append(done, strings.ToLower(words.ReplaceAllString(name, "")))
+		default:
+			folders = append(folders, name)
+		}
+	}
+	if r.DoneHow == "elsewhere" {
+		other := findFolder(r.DoneIn)
+		if other == "" {
+			return SourceResult{Items: []Found{}} // the other place isn't there (unplugged): can't tell what's done
+		}
+		es, _ := os.ReadDir(other)
+		for _, e := range es {
+			if e.IsDir() {
+				done = append(done, strings.ToLower(e.Name()))
+			}
 		}
 	}
 	out := SourceResult{Ok: true, Items: []Found{}}
-	for _, s := range unedited(shoots, edited) {
-		photos, touched := countPhotos(filepath.Join(root, s))
-		if photos == 0 {
-			continue
+	for _, f := range unedited(folders, done) {
+		dir := filepath.Join(root, f)
+		inside, _ := os.ReadDir(dir)
+		if len(inside) == 0 || r.DoneHow == "inside" && slices.ContainsFunc(inside, func(e os.DirEntry) bool {
+			return e.IsDir() && words.MatchString(" "+e.Name())
+		}) {
+			continue // empty, or done
 		}
-		notes := fmt.Sprintf("%d photos", photos)
-		if touched > 0 {
-			notes += fmt.Sprintf(", %d started in RapidRAW", touched)
-		}
-		out.Items = append(out.Items, Found{Key: "photo:" + s, Title: s, Act: "Do", Src: "photo drive", Notes: notes, Open: filepath.Join(root, s),
-			AutoPic: cachedPicture(newestPhoto(filepath.Join(root, s)), false)})
+		out.Items = append(out.Items, Found{Key: f, Title: f, Src: filepath.Base(root), Open: dir,
+			AutoPic: cachedPicture(newestPhoto(dir), false)})
 	}
 	return out
 }
@@ -162,22 +176,6 @@ func unedited(shoots, edited []string) []string {
 		}
 	}
 	return out
-}
-
-// countPhotos counts photos in a folder and one level down, and RapidRAW sidecars (.rrdata) as a sign of work started.
-func countPhotos(dir string) (photos, touched int) {
-	for _, pattern := range []string{"*", "*/*"} {
-		files, _ := filepath.Glob(filepath.Join(dir, pattern))
-		for _, f := range files {
-			ext := strings.ToLower(filepath.Ext(f))
-			if photoExt[ext] {
-				photos++
-			} else if ext == ".rrdata" {
-				touched++
-			}
-		}
-	}
-	return
 }
 
 // ---- Wiki: what changed yesterday, as one Read task a day ----

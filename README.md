@@ -1,38 +1,44 @@
 # Plate
 
-A to-do board for what waits on **you**. Plate gathers the things only you can do (listen, decide, try, give an
-OK) from your projects, music, photos, websites and home by itself, next to the tasks you type in, on one board:
-zones like Today and This week above a grid of cards coloured by area.
+A partly automated to-do board for what waits on **you**. Tell Plate where to look (a folder, your projects, your
+music, your websites, your home server) and it makes the cards by itself: a new shoot to edit, a new mixdown to hear,
+a site that's down. When the thing is done, the card goes away on its own. Your own tasks sit next to them on one
+board: zones like Today and This week above a grid of cards coloured by area.
 
 ![The board: zones on top, the Inbox below, areas and actions in the sidebar](docs/board.png)
 
 ## What it does
 
-- **Your own tasks**, each with an area (Home, Work, Music…), an action (Listen, Decide, Try, Do, Read), notes, a
+- **Your own tasks**, each with an area (Home, Work, Music…), an action (Listen, Decide, Try, Do, Read, Write), notes, a
   due date, steps, links, a picture, a time estimate and a repeat. Drag them into zones and into any order; cards
   glide when they move. Zones can pull in tasks that are due soon.
-- **Rules** (Settings → Rules): watch a folder for new folders, new files, or a section in a file, and make a card of
-  what turns up after you made the rule. Each rule sets the area, action, zone, a due date and when its cards leave.
-  - **Your to-dos in projects** is a rule: lines under `## <your name>` in each project's `TODO.md`. Ticking the card
-    ticks the line (`- [x]`). Made for coding agents: see below.
-- **Tasks that find themselves** (each is optional, set up under Settings → Sources):
-  - **Unheard mixdowns:** the newest mixdown of each song in your music folder, playable on the card; a new render
+- **Tasks that find themselves**, through rules (Settings → Rules). Each rule sets the area, action, zone, a due date
+  and whether a card leaves when its thing is gone. A rule watches one of these:
+  - **New folders or new files** in a folder: only what turns up after you made the rule.
+  - **A section in a file**, e.g. your to-dos in projects: lines under `## <your name>` in each project's `TODO.md`.
+    Ticking the card ticks the line (`- [x]`). Made for coding agents: see below.
+  - **The newest file in each folder**, e.g. the newest mixdown of each song, playable on the card; a new render
     comes back.
-  - **Unedited photos:** photo shoots (folders named with a year) with no "… Edited" folder yet.
+  - **Folders not done yet:** each folder is a card until it counts as done: a folder next to it with its name plus a
+    word ("KidsFest - Edited"), a folder inside it ("KidsFest/Edited"), or a folder with its name in another place.
   - **Websites down**, or with an HTTPS certificate that runs out within two weeks.
   - **A home server** over SSH: updates or a restart waiting, failed services, containers down, full disks, late
     backups.
   - **Home Assistant:** low or silent batteries, lamps and plugs offline.
   - **Yesterday in a notes folder:** what changed in a git folder yesterday, as one Read card.
 - A card's source line opens what it's about: the project's `TODO.md`, the song's REAPER project, the photo folder,
-  the website.
+  the website. Each rule can pick the program its cards open with.
 - Light and dark theme, four colour themes, card sizes, and pictures that pick themselves (a project's screenshot
   or logo, a shoot's newest photo).
 - Export and import all your data, start on login, and notifications when new tasks land.
+- **Tasks from an AI or a script:** each line added to `~/.local/share/plate/inbox.md` (`- Title — details`) becomes
+  one of your own tasks within a minute, and the file is emptied. Tell your assistant to "put this in Plate" by
+  adding that to its instructions.
+- Steps can be ticked right on the card; each rule can say which program its cards open in.
 
 ![Editing a task: area, action, zone, due date, time, repeat, steps and links](docs/edit.png)
 
-The first time, a start screen lets you pick your areas and turn on the sources Plate found on your computer.
+The first time, a start screen lets you pick your areas and turn on the rules for what Plate found on your computer.
 Everything else is in Settings.
 
 ![The start screen: pick areas, turn on sources](docs/start.png)
@@ -86,7 +92,7 @@ your app menu (`~/.local/bin/plate`, `plate.desktop`, an icon). Run it again to 
 - Plate only reads the folders, sites and services you point it to. The one change it makes outside its own data
   is ticking a line in a project's `TODO.md` when you tick that card.
 - The app is Go ([Wails](https://wails.io)) around one web page (`frontend/index.html`, plain HTML, CSS and
-  JavaScript, no build step). Each source is a Go file: `rules.go`, `todos.go`, `listen.go`, `sources.go`, `server.go`,
+  JavaScript, no build step). Each rule kind is read in Go: `rules.go`, `todos.go`, `listen.go`, `sources.go`, `server.go`,
   `homeassistant.go`.
 
 ## Contributing
